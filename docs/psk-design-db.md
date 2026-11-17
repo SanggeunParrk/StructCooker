@@ -45,6 +45,23 @@ The datasets are not clustered against each other; a loader that mixes them must
 `afdb_monomer` (56 GB), `cpsea_afdb` and `cpsea_pdb` (cyclic peptides), `plinder`, `ted_dimers` and the PDB-derived sets above. Adding one means
 a `rfd4/<set>` worklist and stage pair (`COMPONENTS` in `transforms/rfd4_worklist.py`) after the download (`scripts/staging/download_rfd4_proteina.py`).
 
-## Sending
+## Transfer plan (not executed)
 
-Not sent anywhere yet. Sizes: about 1.7 TB with `ofd_long` (981 GB), 0.7 TB without. H100 has 7.3 TB free, cssb 9.6 TB (PDB-only server).
+State found on 2026-11-17 by reading both servers (`meta.json` entries and bytes compared with the local ones):
+
+| dataset | H100 `~/data/BioMolDB_20261014` | cssb `/public_data02/BioMolDB_20261014` |
+|---|---|---|
+| `afdb_multimer`, `teddymer`, `ofd_short`, `ofd_rna`, `ofd_long`, `ccd` | present, same entries and bytes | present, same entries and bytes |
+| `ofd_disordered` | `cif_disordered_attached` only (no `_precontact`, by design) | both |
+| `unit_pdb`, `reglyco`, `rfd4_proteina`, their `metadata/` tables | absent | absent |
+
+New folder on each server, a sibling of the release folder: H100 `~/data/psk_design_db/`, cssb `/public_data02/psk_design_db/` (the way `abag_distillation` sits on cssb).
+
+1. **Already on the server: copy there, no transfer.** `cp -a` (a real copy, not a hard link: the release DBs are patched in place now and then) of each `cif_attached` DB and `ccd` from
+   `BioMolDB_20261014/lmdb/...` to `psk_design_db/<dataset>/lmdb/...`. About 1.2 TB on the same disk (981 GB of it `ofd_long`). Check: `meta.json` and `index.tsv` md5 equal to the source.
+2. **Missing: send from here** with `rsync -aL --inplace --partial` from `psk_design_db/` (`send_units.sbatch` style: sbatch, a few streams, a rerun resumes):
+   `unit_pdb` 321 GB, `rfd4_proteina` 198 GB (omol 216 GB payload, 8 shards, sent whole), `reglyco` 12 GB, tables 2.5 GB. About 0.53 TB; the earlier rate (154 GB in 25 min) puts it near 1.5-2 h per server, both servers at once.
+   Check: size of every file, md5 of `meta.json` / `index.tsv`, full md5 under 200 MB and 8 random 64 MiB regions of the larger ones; then `README.md` and `MANIFEST.tsv` last.
+3. **Space.** After both steps H100 holds about +1.7 TB (7.3 TB free), cssb the same (9.6 TB free). The existing `lmdb/interface/` (superseded contact-only build) is not touched.
+4. **Open decision:** cssb has been a PDB-only server. Send it `rfd4_proteina/` and `reglyco/` too, or only `unit_pdb/` and the copies of step 1.
+5. **Open decision:** `ofd_long` is the largest copy (981 GB, 16 M records); keep it on both servers or leave it out of the new folder there.
