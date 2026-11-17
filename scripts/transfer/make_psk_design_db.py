@@ -31,22 +31,19 @@ DATASETS: dict[str, tuple[str, dict[str, str]]] = {
         "RFD4-Proteina sets as BioMol records: omol, rna_monomer, na_complex, antibody/tcr distill, synthetic_ncaa, ncaa_scaffolds (docs/rfd4-sets.md)",
         {
             "lmdb": "lmdb/rfd4",
-            **{
-                f"metadata/{p.name}": f"metadata/{p.name}"
-                for p in sorted((ROOT / "metadata").glob("rfd4_*"))
-            },
+            **{f"metadata/{p.name}": f"metadata/{p.name}" for p in sorted((ROOT / "metadata").glob("rfd4_*"))},
         },
     ),
-    "afdb_multimer": ("AFDB homo/heterodimers: structures, attached, MSA, templates", {"lmdb": "lmdb/afdb_multimer"}),
-    "teddymer": ("Teddymer domain dimers: structures, attached, MSA, templates", {"lmdb": "lmdb/teddymer"}),
-    "abag_distillation": (
-        "Antibody-antigen self-distillation (ASD + AbRank + POISK; docs/abag_distillation/)",
-        {k: f"abag/{k}" for k in ("lmdb", "final", "metadata", "pairs", "seed", "template", "msa")},
+    # structures only (the *_attached DBs: the record plus its seq_id / cluster ids); no MSA, no templates
+    "afdb_multimer": ("AFDB homo/heterodimers", {"lmdb/cif_attached": "lmdb/afdb_multimer/cif_attached"}),
+    "teddymer": (
+        "Teddymer / TED domain dimers (the RFD4 Hub's `ted_dimers` is the same source and is not downloaded)",
+        {"lmdb/cif_attached": "lmdb/teddymer/cif_attached"},
     ),
-    "ofd_short": ("OpenFold distillation, short monomers", {"lmdb": "lmdb/distillation_short"}),
-    "ofd_rna": ("OpenFold distillation, RNA", {"lmdb": "lmdb/distillation_rna"}),
-    "ofd_disordered": ("OpenFold distillation, disordered", {"lmdb": "lmdb/distillation_disordered"}),
-    "ofd_long": ("OpenFold distillation, long monomers (27 TB: send last, or not)", {"lmdb": "lmdb/distillation_long"}),
+    "ofd_short": ("OpenFold distillation, short monomers", {"lmdb/cif_attached": "lmdb/distillation_short/cif_attached"}),
+    "ofd_rna": ("OpenFold distillation, RNA", {"lmdb/cif_attached": "lmdb/distillation_rna/cif_attached"}),
+    "ofd_disordered": ("OpenFold distillation, disordered", {"lmdb/cif_attached": "lmdb/distillation_disordered/cif_attached"}),
+    "ofd_long": ("OpenFold distillation, long monomers (large: send last, or not)", {"lmdb/cif_attached": "lmdb/distillation_long/cif_attached"}),
     "ccd": ("Chemical component dictionary DBs the records resolve against", {"lmdb": "lmdb/ccd"}),
 }
 
@@ -85,7 +82,7 @@ def main() -> None:
     lines = [
         "# psk_design_db",
         "",
-        "Design / distillation datasets of the BioMol release gathered in one folder. Every entry is a symlink (nothing is copied);",
+        "Structure-only design / distillation datasets of the BioMol release gathered in one folder (no MSAs, no templates). Every entry is a symlink (nothing is copied);",
         "send with `rsync -aL`. `MANIFEST.tsv` lists each link, its target and its size. Sizes below are DB payload (`total_bytes`).",
         "",
         "| dataset | what | size |",
