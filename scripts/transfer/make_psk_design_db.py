@@ -48,6 +48,20 @@ DATASETS: dict[str, tuple[str, dict[str, str]]] = {
 }
 
 
+RECORDS = {
+    "unit_pdb": "944,828 units of 247,987 PDB entries",
+    "reglyco": "2,992,448 (11,160 PDB entries)",
+    "rfd4_proteina": "55.9 M (omol 53.66 M, synthetic_ncaa 1.46 M, ...)",
+    "afdb_multimer": "1,831,003 (homo 1,750,755 + hetero 80,248)",
+    "teddymer": "510,454",
+    "ofd_short": "430,418",
+    "ofd_rna": "126,778",
+    "ofd_disordered": "28,567",
+    "ofd_long": "16,099,404",
+    "ccd": "50,782 components",
+}
+
+
 def size_of(path: Path) -> int:
     """Return bytes from ``*.meta.json`` files under ``path`` (cheap); fall back to ``du`` for a plain directory/file."""
     metas = [path] if path.name.endswith(".meta.json") else list(path.rglob("*.meta.json")) if path.is_dir() else []
@@ -82,16 +96,28 @@ def main() -> None:
     lines = [
         "# psk_design_db",
         "",
-        "Structure-only design / distillation datasets of the BioMol release gathered in one folder (no MSAs, no templates). Every entry is a symlink (nothing is copied);",
-        "send with `rsync -aL`. `MANIFEST.tsv` lists each link, its target and its size. Sizes below are DB payload (`total_bytes`).",
+        "Structure-only design / distillation datasets of the BioMol release, gathered in one folder: no MSAs, no templates.",
+        "Every entry is a symlink (nothing is copied); send with `rsync -aL`. `MANIFEST.tsv` lists each link, its target and its size.",
+        "Full description: `docs/psk-design-db.md` of the StructCooker repository.",
         "",
-        "| dataset | what | size |",
-        "|---|---|---:|",
-        *(f"| `{n}/` | {d} | {per[n] / 1e9:,.1f} GB |" for n, (d, _) in DATASETS.items() if per[n]),
+        "| dataset | what | records | size |",
+        "|---|---|---:|---:|",
+        *(f"| `{n}/` | {d} | {RECORDS[n]} | {per[n] / 1e9:,.1f} GB |" for n, (d, _) in DATASETS.items() if per[n]),
         "",
-        "Layout of a dataset folder: `lmdb/` (the DBs, each `<name>.lmdb` with `.index.tsv` and `.meta.json`), `metadata/` (per-record tables, join on the record key).",
-        "Records are BioMol values read with `structcooker.instructions.transforms.codecs.from_bytes`; Re-Glyco needs `delta_codec.DeltaReader`.",
-        "A `shards.json` collection (omol, OFD long) keeps its shards inside its own directory.",
+        "Sizes are DB payload (`total_bytes` of each `.meta.json`).",
+        "",
+        "## Layout",
+        "",
+        "`<dataset>/lmdb/` holds the DBs (each `<name>.lmdb` with `.index.tsv` and `.meta.json`; a `shards.json` collection keeps its shards inside its own",
+        "directory); `<dataset>/metadata/` holds per-record tables to join on the record key. A record is a BioMol value `{assembly_dict, metadata_dict}`:",
+        "`structcooker.instructions.transforms.codecs.from_bytes(value)`. Re-Glyco values are deltas: read them with `delta_codec.DeltaReader`.",
+        "",
+        "## No duplicates between the datasets",
+        "",
+        "The datasets come from different sources and none is a copy of another: PDB (`unit_pdb`), RFD4-Proteina (`rfd4_proteina`, `reglyco`),",
+        "OpenFold distillation (`ofd_*`), Teddymer, AFDB multimer. The RFD4 Hub's own `ted_dimers`, `afdb_monomer` and PDB-derived sets are not",
+        "downloaded (Teddymer is the same source as `ted_dimers`; the PDB sets overlap `unit_pdb`). Not checked: identical *sequences* across datasets",
+        "(e.g. `rfd4_proteina/rna_monomer` against `ofd_rna`); the datasets are not clustered against each other.",
     ]
     (dest / "README.md").write_text("\n".join(lines) + "\n")
     print(f"{len(rows)} links in {dest}; skipped (missing): {skipped}")
