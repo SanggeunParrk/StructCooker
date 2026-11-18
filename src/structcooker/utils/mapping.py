@@ -193,6 +193,14 @@ DB_CODES: dict[str, str] = {
     # Antibody-antigen distillation set (docs/abag_distillation/): ASD + AbRank + POISK; antigens and antibodies are clustered apart
     "ABG": "antibody-antigen set, antigens",
     "ABA": "antibody-antigen set, antibodies",
+    # RFD4-Proteina structure sets (docs/rfd4-sets.md), each clustered on its own
+    "RNM": "RFD4 RNA monomers",
+    "NAC": "RFD4 protein-DNA complexes",
+    "ABD": "RFD4 antibody-antigen distillation",
+    "TCD": "RFD4 TCR distillation",
+    "SNC": "RFD4 synthetic PTM / NCAA peptides",
+    "NSC": "RFD4 NCAA scaffold peptides",
+    "OML": "RFD4 OMol (record-local molecules are singleton clusters)",
 }
 
 

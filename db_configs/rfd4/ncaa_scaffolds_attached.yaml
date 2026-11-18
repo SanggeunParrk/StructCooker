@@ -1,0 +1,23 @@
+# rfd4/ncaa_scaffolds_attached — rfd4/ncaa_scaffolds with seq_id and cluster_id on every chain, the form of pdb/cif_attached and teddymer/cif_attached. Schema B. Rebuild.
+# Source = rfd4/ncaa_scaffolds (schema M, the shape of pdb/cif). Record-local molecules get ids made from the record key (transforms.rfd4_attach). docs/rfd4-sets.md.
+schema: B
+
+old_env_path: ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/lmdb/rfd4/ncaa_scaffolds/ncaa_scaffolds.lmdb}
+new_env_path: ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/lmdb/rfd4/ncaa_scaffolds/cif_attached/ncaa_scaffolds_attached.lmdb}
+
+recipe: ${p:src/structcooker/workflows/metadata/rfd4_attach.py}
+metadata_recipe: ${p:src/structcooker/workflows/metadata/load_sequence_metadata.py}
+metadata_input:
+  raw_fasta_path: ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/materials/intermediate/fasta/rfd4_ncaa_scaffolds.fasta}
+  seqid2seq_path: ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/metadata/rfd4_seq_id_map.tsv}
+  seqcluster_path: ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/metadata/seq_cluster40_NSC.tsv}
+  db_code: NSC
+
+split_entries: true
+
+reader:
+  adapter: structcooker.instructions.transforms.cifmol.convert_to_cifmol_dict
+  deserializer: structcooker.instructions.transforms.codecs.from_bytes
+
+writer:
+  serializer: structcooker.instructions.transforms.codecs.to_bytes

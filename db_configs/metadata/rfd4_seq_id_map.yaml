@@ -1,0 +1,24 @@
+# rfd4_seq_id_map — seq_id of every chain sequence of the RFD4-Proteina sets. MATERIALIZE op.
+# One id space with the release (as abag/seq_id_map): the seed is the release's metadata/seq_id_map.tsv plus abag/metadata/seq_id_map.tsv, so a sequence the release or abag
+# holds keeps its id and a new one continues the counter above both; no id moves. The output holds only these sets' sequences, so the release's map is not rewritten.
+# When the release map is next rebuilt, the rfd4 fastas go last in its fasta_paths (the ids then come out the same). abag's map must not be rebuilt with different new ids
+# in the meantime (a new sequence of both would then get two ids).
+recipe_path: ${p:src/structcooker/workflows/metadata/abag_seq_id_map.py}
+
+inputs:
+  fasta_paths:
+    - ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/materials/intermediate/fasta/rfd4_omol.fasta}
+    - ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/materials/intermediate/fasta/rfd4_rna_monomer.fasta}
+    - ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/materials/intermediate/fasta/rfd4_na_complex.fasta}
+    - ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/materials/intermediate/fasta/rfd4_antibody_distill.fasta}
+    - ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/materials/intermediate/fasta/rfd4_tcr_distill.fasta}
+    - ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/materials/intermediate/fasta/rfd4_synthetic_ncaa.fasta}
+    - ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/materials/intermediate/fasta/rfd4_ncaa_scaffolds.fasta}
+  old_seq_id_map_paths:
+    - ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/metadata/seq_id_map.tsv}
+    - ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/abag/metadata/seq_id_map.tsv}
+
+output_data_path: ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/metadata/rfd4_seq_id_map.tsv}
+
+writer:
+  materializer: structcooker.instructions.writers.projections.write_seq_id_map

@@ -1,0 +1,13 @@
+# rfd4_rna_monomer_fasta — chain sequences of rfd4/rna_monomer (RNA monomers) -> one fasta. EXTRACT op (no schema).
+# Feeds metadata/rfd4_seq_id_map, metadata/rfd4_rna_monomer_seq_cluster40 and rfd4/rna_monomer_attached. Record-local molecules
+# (OMol's `A:1`, ...) are left out (transforms.rfd4_attach). docs/rfd4-sets.md.
+n_jobs: 8
+db_path: ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/lmdb/rfd4/rna_monomer/rna_monomer.lmdb}
+extract_recipe_path: ${p:src/structcooker/workflows/exports/rfd4_fasta.py}
+output_data_path: ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/materials/intermediate/fasta/rfd4_rna_monomer.fasta}
+
+reader:
+  deserializer: structcooker.instructions.transforms.codecs.from_bytes
+
+writer:
+  materializer: structcooker.instructions.writers.projections.write_fasta

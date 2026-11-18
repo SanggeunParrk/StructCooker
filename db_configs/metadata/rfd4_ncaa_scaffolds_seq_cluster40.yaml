@@ -1,0 +1,18 @@
+# rfd4 ncaa_scaffolds seq_cluster40 — mmseqs2 clusters at 0.40 identity over rfd4/ncaa_scaffolds ONLY (db code NSC); cluster ids are cNSC_<rep seq_id>.
+# MATERIALIZE op. Per-DB clustering as everywhere (docs/seq-id-and-cluster-scheme.md); seq_id is the shared space (metadata/rfd4_seq_id_map).
+recipe_path: ${p:src/structcooker/workflows/search/seq_cluster.py}
+output_data_path: ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/metadata/seq_cluster40_NSC.tsv}
+
+inputs:
+  db_code: NSC
+  tmp_dir: ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/materials/intermediate/tmp/seq_cluster40_NSC}
+  seq_id_map_path: ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/metadata/rfd4_seq_id_map.tsv}
+  fasta_path: ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/materials/intermediate/fasta/rfd4_ncaa_scaffolds.fasta}
+  sabdab_summary_path: ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/materials/raw/sabdab/sabdab_summary_all.tsv}
+  mmseqs2_seq_id: 0.40
+  mmseqs2_cov: 0.8
+  mmseqs2_covmode: "0"
+  mmseqs2_clustermode: "1"
+
+writer:
+  materializer: structcooker.instructions.writers.projections.write_clusters

@@ -1,0 +1,13 @@
+# rfd4_ncaa_scaffolds_fasta — chain sequences of rfd4/ncaa_scaffolds (NCAA scaffold peptides) -> one fasta. EXTRACT op (no schema).
+# Feeds metadata/rfd4_seq_id_map, metadata/rfd4_ncaa_scaffolds_seq_cluster40 and rfd4/ncaa_scaffolds_attached. Record-local molecules
+# (OMol's `A:1`, ...) are left out (transforms.rfd4_attach). docs/rfd4-sets.md.
+n_jobs: 8
+db_path: ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/lmdb/rfd4/ncaa_scaffolds/ncaa_scaffolds.lmdb}
+extract_recipe_path: ${p:src/structcooker/workflows/exports/rfd4_fasta.py}
+output_data_path: ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/materials/intermediate/fasta/rfd4_ncaa_scaffolds.fasta}
+
+reader:
+  deserializer: structcooker.instructions.transforms.codecs.from_bytes
+
+writer:
+  materializer: structcooker.instructions.writers.projections.write_fasta
