@@ -23,6 +23,7 @@ esac
 SRC=/data/shared/cssb_data/psk_design_db
 REL=/data/shared/cssb_data/BioMol_clean
 SSH_E="ssh -o BatchMode=yes -p $P -i $KEY $CIPHER"
+EXC="--exclude=.*.build --exclude=.before_bridge_fix"   # scratch build dirs and old backups are not part of a DB
 SSH="ssh -n -o BatchMode=yes -p $P -i $KEY $CIPHER"
 # dataset -> release subdirectory of its cif_attached DBs (step 1)
 COPY="afdb_multimer:afdb_multimer teddymer:teddymer ofd_short:distillation_short ofd_rna:distillation_rna ofd_disordered:distillation_disordered ofd_long:distillation_long"
@@ -40,9 +41,9 @@ copy_remote() {
   local ds rel line cmds=""
   for line in $COPY; do
     ds=${line%%:*}; rel=${line##*:}
-    cmds+="mkdir -p $D/$ds/lmdb/cif_attached && rsync -a --inplace $B/lmdb/$rel/cif_attached/ $D/$ds/lmdb/cif_attached/ || echo COPYFAIL $ds; "
+    cmds+="mkdir -p $D/$ds/lmdb/cif_attached && rsync -a --inplace $EXC $B/lmdb/$rel/cif_attached/ $D/$ds/lmdb/cif_attached/ || echo COPYFAIL $ds; "
   done
-  cmds+="mkdir -p $D/ccd/lmdb && rsync -a --inplace $B/lmdb/ccd/ $D/ccd/lmdb/ || echo COPYFAIL ccd; echo COPYDONE"
+  cmds+="mkdir -p $D/ccd/lmdb && rsync -a --inplace $EXC $B/lmdb/ccd/ $D/ccd/lmdb/ || echo COPYFAIL ccd; echo COPYDONE"
   $SSH $RM "$cmds"
 }
 copy_remote > logs/psk_design_db_${T}_copy.log 2>&1 &
@@ -50,7 +51,7 @@ CP=$!
 fail=0
 for d in $SEND; do
   for try in 1 2 3 4 5; do
-    rsync -aL --inplace --partial -e "$SSH_E" $SRC/$d $RM:$D/ && break
+    rsync -aL --inplace --partial $EXC -e "$SSH_E" $SRC/$d $RM:$D/ && break
     echo "send $d try $try failed"; sleep 30
   done || fail=1
 done
@@ -60,19 +61,19 @@ grep -q COPYDONE logs/psk_design_db_${T}_copy.log || { echo "COPY DID NOT FINISH
 
 # 3. verification
 bad=0
-for f in $(cd $SRC && find -L . -type f \( -name '*.meta.json' -o -name '*.index.tsv' \) | sort); do
+for f in $(cd $SRC && find -L . -type f ! -path '*/.*' \( -name '*.meta.json' -o -name '*.index.tsv' \) | LC_ALL=C sort); do
   # a dataset that is copied remotely has no precontact DB on h100 by design
   l=$(md5sum "$SRC/$f" | cut -c1-32); r=$($SSH $RM "md5sum '$D/$f' 2>/dev/null" | cut -c1-32)
   [ "$l" = "$r" ] || { case $f in *precontact*) [ $T = h100 ] && continue;; esac; echo "MD5 MISMATCH $f"; bad=1; }
 done
 # size of every file of the sent datasets, and of the copies
 for d in $SEND; do
-  (cd $SRC && find -L $d -type f -printf '%p %s\n' | sort) > /tmp/psk_local_$T.txt
-  $SSH $RM "cd $D && find -L $d -type f -printf '%p %s\n' | sort" > /tmp/psk_remote_$T.txt
+  (cd $SRC && find -L $d -type f ! -path '*/.*' -printf '%p %s\n' | LC_ALL=C sort) > /tmp/psk_local_$T.txt
+  $SSH $RM "cd $D && find -L $d -type f ! -path '*/.*' -printf '%p %s\n' | LC_ALL=C sort" > /tmp/psk_remote_$T.txt
   diff -q /tmp/psk_local_$T.txt /tmp/psk_remote_$T.txt >/dev/null || { echo "SIZE DIFFERENCE in $d"; bad=1; }
 done
 # 8 random 64 MiB regions of every big data file of the sent datasets
-for f in $(cd $SRC && find -L $SEND -type f -size +200M | sort); do
+for f in $(cd $SRC && find -L $SEND -type f ! -path '*/.*' -size +200M | LC_ALL=C sort); do
   sz=$(stat -L -c %s "$SRC/$f")
   for i in 1 2 3 4 5 6 7 8; do
     off=$(( (RANDOM * 32768 + RANDOM) % (sz > 67108864 ? sz - 67108864 : 1) / 1048576 ))
@@ -84,8 +85,8 @@ done
 # copies: size of every file against the release DB on the server
 for line in $COPY; do
   ds=${line%%:*}; rel=${line##*:}
-  a=$($SSH $RM "cd $B/lmdb/$rel/cif_attached && find . -type f -printf '%p %s\n' | sort | md5sum")
-  b=$($SSH $RM "cd $D/$ds/lmdb/cif_attached && find . -type f -printf '%p %s\n' | sort | md5sum")
+  a=$($SSH $RM "cd $B/lmdb/$rel/cif_attached && find . -type f ! -path '*/.*' -printf '%p %s\n' | LC_ALL=C sort | md5sum")
+  b=$($SSH $RM "cd $D/$ds/lmdb/cif_attached && find . -type f ! -path '*/.*' -printf '%p %s\n' | LC_ALL=C sort | md5sum")
   [ "$a" = "$b" ] || { echo "COPY SIZE DIFFERENCE $ds"; bad=1; }
 done
 if [ $fail = 0 ] && [ $bad = 0 ]; then

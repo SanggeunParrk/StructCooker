@@ -45,7 +45,7 @@ The datasets are not clustered against each other; a loader that mixes them must
 `afdb_monomer` (56 GB), `cpsea_afdb` and `cpsea_pdb` (cyclic peptides), `plinder`, `ted_dimers` and the PDB-derived sets above. Adding one means
 a `rfd4/<set>` worklist and stage pair (`COMPONENTS` in `transforms/rfd4_worklist.py`) after the download (`scripts/staging/download_rfd4_proteina.py`).
 
-## Transfer plan (not executed)
+## Transfer plan (executed 2026-11-18)
 
 State found on 2026-11-17 by reading both servers (`meta.json` entries and bytes compared with the local ones):
 
@@ -65,3 +65,5 @@ New folder on each server, a sibling of the release folder: H100 `~/data/psk_des
 3. **Space.** After both steps H100 holds about +1.7 TB (7.3 TB free), cssb the same (9.6 TB free). The existing `lmdb/interface/` (superseded contact-only build) is not touched.
 4. **Open decision:** cssb has been a PDB-only server. Send it `rfd4_proteina/` and `reglyco/` too, or only `unit_pdb/` and the copies of step 1.
 5. **Open decision:** `ofd_long` is the largest copy (981 GB, 16 M records); keep it on both servers or leave it out of the new folder there.
+
+Done on both servers with `scripts/transfer/send_psk_design_db.sbatch h100|cssb`: every check passed (`ALL OK`), `README.md` and `MANIFEST.tsv` written last. Scratch build dirs (`.*.build`) and `.before_bridge_fix` are excluded from copies and sends. Both decisions went to the default: cssb got every dataset, `ofd_long` included.
