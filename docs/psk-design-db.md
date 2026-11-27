@@ -28,6 +28,20 @@ conformers), `ncaa_scaffolds` (288,390 NCAA scaffold peptides). Re-Glyco is the 
 For `afdb_multimer`, `teddymer` and `ofd_*` only the `cif_attached` DB is linked (the record plus its seq_id and cluster ids); the base `cif`, `msa*`
 and `template` DBs stay in the release. A record is a BioMol value `{assembly_dict, metadata_dict}`, read with `codecs.from_bytes`.
 
+## RFD4 attached form (replacing the base form)
+
+The seven `rfd4_proteina` sets are being replaced by their attached form (`rfd4_proteina/lmdb/<set>/cif_attached/`, [rfd4-sets.md](rfd4-sets.md#attached-form-rfd4set_attached)),
+with `rfd4_seq_id_map.tsv` and `seq_cluster40_<CODE>.tsv` in `rfd4_proteina/metadata/`, so that every `cif_attached` DB of the folder reads the same way.
+State on 2026-11-27:
+
+| where | attached | base form |
+|---|---|---|
+| cssb `/public_data02/psk_design_db` | built there; checked | still there |
+| H100 `/home/public_data/psk_design_db` (moved from `~/data/`) | sent from cssb; 36 files equal by size, md5 up to 200 MB, 8 random 64 MiB regions of larger ones | still there |
+| this server | not yet: `scripts/transfer/fetch_rfd4_attached.sbatch` (its partition is inactive); it rebuilds the view when its checks pass | the view still links it |
+
+`README.md` and `MANIFEST.tsv` on the two servers still describe the base form until the base copies are removed. The base DBs stay in this server's release.
+
 ## Duplicates
 
 No dataset is a copy of another: the sources differ. Decisions that keep it so:

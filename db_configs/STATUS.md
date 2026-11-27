@@ -46,6 +46,8 @@ recipe): `omol` 53,656,064 (of 53,664,160: 8,096 name a component no CCD or reco
 `synthetic_ncaa` 1,463,222, `ncaa_scaffolds` 288,390, `antibody_distill` 75,576, `na_complex` 20,261, `tcr_distill` 3,941 (the other six lose nothing). The Hub's per-record columns are in
 `metadata/rfd4_<set>_examples.parquet`. Checked: `release-check` passes every `rfd4/*` stage; a sample of each decodes with residue counts equal to the Hub's; the sampled end-to-end run
 (`e2e-sample ... --manifest db_configs/MANIFEST_rfd4.yaml`, 40 records per set) rebuilds every sampled record identically to the release.
+Attached form (`rfd4/<set>_attached`, `lmdb/rfd4/<set>/cif_attached/`): built and checked 2026-11-27 on cssb-master; **not yet in this server's release**
+(`scripts/transfer/fetch_rfd4_attached.sbatch` brings it when the CPU partitions are open).
 PTM / glycan / cyclic tags of PDB chains: `metadata/pdb_chain_tags.csv` (171,952 chain rows from the scan of `cif_pdb`; 32 entries the scan could not read are missing), a separate table, not in any DB.
 `release-check` (2026-11-12, 127 stages) reports 10 stages with problems, none of them above: `design/monomer_{long,short}` and their `_clusters/_items/_stats` (the design set is not built), `metadata/ab_seq`, `metadata/cdr_region`.
 

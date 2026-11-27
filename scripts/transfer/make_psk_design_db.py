@@ -16,6 +16,8 @@ import os
 import subprocess
 from pathlib import Path
 
+RFD4_SETS = ("omol", "rna_monomer", "na_complex", "antibody_distill", "tcr_distill", "synthetic_ncaa", "ncaa_scaffolds")
+
 ROOT = Path(os.environ.get("BIOMOL_ROOT", "/data/shared/cssb_data/BioMol_clean"))
 # dataset -> (what it is, {link name in the dataset folder: path relative to ROOT}); a missing target is skipped and reported
 DATASETS: dict[str, tuple[str, dict[str, str]]] = {
@@ -28,10 +30,11 @@ DATASETS: dict[str, tuple[str, dict[str, str]]] = {
         {"lmdb": "lmdb/glycan/reglyco", "metadata/reglyco_examples.parquet": "metadata/reglyco_examples.parquet"},
     ),
     "rfd4_proteina": (
-        "RFD4-Proteina sets as BioMol records: omol, rna_monomer, na_complex, antibody/tcr distill, synthetic_ncaa, ncaa_scaffolds (docs/rfd4-sets.md)",
+        "RFD4-Proteina sets, attached form (seq_id / cluster_id on every chain): omol, rna_monomer, na_complex, antibody/tcr distill, synthetic_ncaa, ncaa_scaffolds (docs/rfd4-sets.md)",
         {
-            "lmdb": "lmdb/rfd4",
+            **{f"lmdb/{x}/cif_attached": f"lmdb/rfd4/{x}/cif_attached" for x in RFD4_SETS},
             **{f"metadata/{p.name}": f"metadata/{p.name}" for p in sorted((ROOT / "metadata").glob("rfd4_*"))},
+            **{f"metadata/seq_cluster40_{c}.tsv": f"metadata/seq_cluster40_{c}.tsv" for c in ("RNM", "NAC", "ABD", "TCD", "SNC", "NSC", "OML")},
         },
     ),
     # structures only (the *_attached DBs: the record plus its seq_id / cluster ids); no MSA, no templates
@@ -77,6 +80,10 @@ def main() -> None:
     a = ap.parse_args()
     dest = Path(a.dest)
     rows, skipped = [], []
+    # rfd4_proteina/lmdb was once one link to the release's lmdb/rfd4: it has to go first, or the new links would be made inside the release
+    old = dest / "rfd4_proteina" / "lmdb"
+    if old.is_symlink():
+        old.unlink()
     for name, (_, links) in DATASETS.items():
         for link, rel in links.items():
             target = ROOT / rel
@@ -109,8 +116,10 @@ def main() -> None:
         "## Layout",
         "",
         "`<dataset>/lmdb/` holds the DBs (each `<name>.lmdb` with `.index.tsv` and `.meta.json`; a `shards.json` collection keeps its shards inside its own",
-        "directory); `<dataset>/metadata/` holds per-record tables to join on the record key. A record is a BioMol value `{assembly_dict, metadata_dict}`:",
-        "`structcooker.instructions.transforms.codecs.from_bytes(value)`. Re-Glyco values are deltas: read them with `delta_codec.DeltaReader`.",
+        "directory); `<dataset>/metadata/` holds per-record tables. Decode a value with `structcooker.instructions.transforms.codecs.from_bytes`.",
+        "Every `cif_attached` DB (`rfd4_proteina`, `afdb_multimer`, `teddymer`, `ofd_*`) holds the attached form: per assembly key (`1_1_.`) a",
+        "`cifmol_attached_dict` with `seq_id` and `cluster_id` on every chain. Two datasets differ: `unit_pdb` holds unit records (docs/unit-db.md) and",
+        "`reglyco` holds deltas (read them with `delta_codec.DeltaReader`).",
         "",
         "## No duplicates between the datasets",
         "",

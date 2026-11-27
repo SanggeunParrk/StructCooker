@@ -1,9 +1,10 @@
 # rfd4_seq_id_map — seq_id of every chain sequence of the RFD4-Proteina sets. MATERIALIZE op.
-# One id space with the release (as abag/seq_id_map): the seed is the release's metadata/seq_id_map.tsv plus abag/metadata/seq_id_map.tsv, so a sequence the release or abag
-# holds keeps its id and a new one continues the counter above both; no id moves. The output holds only these sets' sequences, so the release's map is not rewritten.
+# One id space with the release (as abag/seq_id_map): the seed is the release's metadata/seq_id_map.tsv, abag/metadata/seq_id_map.tsv and abag/final/metadata/seq_id_map.tsv
+# (the recovered light chains, numbered above abag's own map: without it the same numbers are handed out twice), so a sequence they hold keeps its id and a new one continues
+# the counter above all three; no id moves. Where two of them give one sequence two ids (abag/final renumbered some release sequences) the earlier map's id is used. A new map that hands out ids belongs in this seed list. The output holds only these sets' sequences, so the release's map is not rewritten.
 # When the release map is next rebuilt, the rfd4 fastas go last in its fasta_paths (the ids then come out the same). abag's map must not be rebuilt with different new ids
 # in the meantime (a new sequence of both would then get two ids).
-recipe_path: ${p:src/structcooker/workflows/metadata/abag_seq_id_map.py}
+recipe_path: ${p:src/structcooker/workflows/metadata/rfd4_seq_id_map.py}
 
 inputs:
   fasta_paths:
@@ -17,6 +18,7 @@ inputs:
   old_seq_id_map_paths:
     - ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/metadata/seq_id_map.tsv}
     - ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/abag/metadata/seq_id_map.tsv}
+    - ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/abag/final/metadata/seq_id_map.tsv}
 
 output_data_path: ${p:${oc.env:BIOMOL_ROOT,/data/shared/cssb_data/BioMol_clean}/metadata/rfd4_seq_id_map.tsv}
 

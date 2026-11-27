@@ -418,6 +418,9 @@ BioMol records made by the PDB's own recipe.
 | `rfd4/<set>_worklist` | materialize | the component's `blob/index.parquet`, `examples.parquet` | `materials/intermediate/rfd4/<set>/worklist.lmdb` (one row per record: shard, offset, length, sha256, date) and the sidecar `metadata/rfd4_<set>_examples.parquet` |
 | `rfd4/<set>` | rebuild (1:1), schema M | the worklist, the shards, `lmdb/ccd/biomol_CCD.lmdb` | `lmdb/rfd4/<set>/<set>.lmdb`, one record per Hub record |
 
+The attached form (`metadata/rfd4_<set>_fasta` -> `metadata/rfd4_seq_id_map` -> `metadata/rfd4_<set>_seq_cluster40` -> `rfd4/<set>_attached`, schema B,
+`lmdb/rfd4/<set>/cif_attached/`) is described in [rfd4-sets.md](rfd4-sets.md#attached-form-rfd4set_attached).
+
 The reader adapter `instructions.readers.rfd4.rfd4_record_to_cif_inputs` reads a record's CIF from its shard (sha256 checked), derives the entity tables
 a thin CIF lacks from `_atom_site`, and hands the `pdb/cif` recipe (`workflows/ingest/cif.py`) its inputs.
 

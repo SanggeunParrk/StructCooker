@@ -72,6 +72,7 @@ def consolidate(target: Path, *, apply: bool) -> None:
         json.dump(new, handle, indent=2)
         handle.flush()
         os.fsync(handle.fileno())
+    Path(handle.name).chmod(0o644)  # a temporary file is private (0600); the manifest is read by everyone who reads the DB
     Path(handle.name).replace(target / MANIFEST)
     total = sum(entries(target / s["path"]) for s in new["shards"])
     if total != manifest["entries"]:
