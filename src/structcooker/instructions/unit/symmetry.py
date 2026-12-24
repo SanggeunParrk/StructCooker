@@ -28,6 +28,8 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from structcooker.instructions.unit.detect import unit_signature
+
 if TYPE_CHECKING:
     from structcooker.instructions.mols import CIFMol
     from structcooker.instructions.unit.adapt import Assembly
@@ -188,18 +190,70 @@ def orbit_key(
     return ("sym", comps.pop(), min(views))
 
 
-def dedup_symmetry(
-    units: list[Unit],
-    inst: list[tuple[Any, str]],
-    frames: dict[str, tuple[int, np.ndarray]],
-    seen: set[tuple] | None = None,
-) -> list[Unit]:
-    """Keep the first unit of each symmetry orbit; ``seen`` carries the orbits of earlier assemblies."""
-    seen = set() if seen is None else seen
-    out = []
-    for u in units:
-        k = orbit_key(u, inst, frames)
-        if k not in seen:
-            seen.add(k)
-            out.append(u)
-    return out
+class CopySieve:
+    """Keeps the first unit of each copy, over all the assemblies of one entry.
+
+    A unit is a copy when an operator of the entry maps it onto a unit already kept (exact, see
+    the module docstring), or when it repeats one under the 2026-11 keys: the same node sequences
+    and per-edge contact sizes inside an assembly (buckets of ``bucket``), the same node sequences
+    and total contact size across the assemblies of the entry (buckets of ``entry_bucket``). Those
+    keys are what collapses the copies a deposited model holds without an operator to its name;
+    the operators are there for what the keys cannot see. ``bucket=None`` leaves the decision to
+    the operators alone.
+    """
+
+    def __init__(self, bucket: int | None = 5, entry_bucket: int = 10) -> None:
+        self.bucket = bucket
+        self.entry_bucket = entry_bucket
+        self.orbits: set[tuple] = set()
+        self.signatures: set[tuple] = set()
+        self.entry_keys: set[tuple] = set()
+
+    def new_assembly(self) -> None:
+        """Start another assembly: its per-edge signatures are its own."""
+        self.signatures = set()
+
+    def keep(
+        self,
+        unit: Unit,
+        inst: list[tuple[Any, str]],
+        frames: dict[str, tuple[int, np.ndarray]],
+        node_keys: list[str],
+    ) -> bool:
+        """Is this unit the first of its kind? Remembers it when it is."""
+        orbit = orbit_key(unit, inst, frames)
+        seen = orbit in self.orbits
+        keys = (
+            ()
+            if self.bucket is None
+            else (
+                (
+                    self.signatures,
+                    unit_signature(unit, node_keys, self.bucket),
+                ),
+                (
+                    self.entry_keys,
+                    (
+                        tuple(sorted(node_keys[n] for n in unit.nodes)),
+                        round(unit.weight / self.entry_bucket),
+                    ),
+                ),
+            )
+        )
+        seen = seen or any(k in where for where, k in keys)
+        if seen:
+            return False
+        self.orbits.add(orbit)
+        for where, k in keys:
+            where.add(k)
+        return True
+
+    def filter(
+        self,
+        units: list[Unit],
+        inst: list[tuple[Any, str]],
+        frames: dict[str, tuple[int, np.ndarray]],
+        node_keys: list[str],
+    ) -> list[Unit]:
+        """The units that are not copies of one already seen, in order."""
+        return [u for u in units if self.keep(u, inst, frames, node_keys)]

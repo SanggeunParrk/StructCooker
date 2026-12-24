@@ -29,7 +29,7 @@ from structcooker.instructions.unit.antibody import AntibodyClassifier
 from structcooker.instructions.unit.config import Config, load_config
 from structcooker.instructions.unit.pipeline import extract_units
 from structcooker.instructions.unit.record import asm_fields, unit_to_record
-from structcooker.instructions.unit.symmetry import operator_frames, orbit_key
+from structcooker.instructions.unit.symmetry import CopySieve, operator_frames
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -104,8 +104,8 @@ def entry_units(
     """Every unit of one decoded ``cif_pdb`` entry, as sub-entries ``{"<asm>_<model>_<index>": {...}}``.
 
     Per assembly: its first model (altloc ``.`` preferred); an assembly with more polymer chains than
-    ``assembly.max_polymer_chains`` is skipped; a unit that an operator of the entry maps onto one
-    already kept is dropped, whichever assembly made it (:mod:`structcooker.instructions.unit.symmetry`).
+    ``assembly.max_polymer_chains`` is skipped; a unit that is a copy of one already kept is dropped,
+    whichever assembly made it (:class:`structcooker.instructions.unit.symmetry.CopySieve`).
     The units include the monomer units (``monomer`` in the params): a chain in no contact unit is a
     unit of its own, and its copies collapse like any other.
     """
@@ -125,23 +125,19 @@ def entry_units(
         cms[ck] = CIFMol.from_dict(cast("BioMolDict", item))
     # one operator table for the whole entry, so a copy is caught across its assemblies too
     frames = operator_frames(list(cms.values()))
-    seen: set[tuple] = set()
+    sieve = CopySieve(cfg.unit.weight_bucket)
     out: dict[str, dict[str, UnitInput]] = {}
     for ck in keys:
         aid, mid, alt = ck.split("_")
         cm = cms[ck]
-        asm, units, duplex = extract_units(cm, cfg, ab_lookup, frames)
+        sieve.new_assembly()
+        asm, units, duplex = extract_units(cm, cfg, ab_lookup, frames, sieve)
         n_polymer = sum(k in ("protein", "na") for k in asm.kinds)
         if n_polymer > cfg.unit.max_polymer_chains_in_assembly or not units:
             continue
         fields = asm_fields(cm, asm)
-        inst = asm.stats["instances"]
         idx = 0
         for u in units:
-            sig = orbit_key(u, inst, frames)
-            if sig in seen:
-                continue
-            seen.add(sig)
             meta = {**base_meta, "assembly_id": aid, "model_id": mid, "alt_id": alt}
             out[f"{aid}_{mid}_{idx}"] = {
                 "unit_input": UnitInput(

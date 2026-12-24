@@ -8,6 +8,13 @@ from fake_cifmol import make_mol, protein_chain
 
 from structcooker.instructions.unit import units
 from structcooker.instructions.unit.config import load_config
+from structcooker.instructions.unit.pipeline import extract_units
+from structcooker.instructions.unit.symmetry import (
+    CopySieve,
+    node_instances,
+    operator_frames,
+    orbit_key,
+)
 from structcooker.instructions.unit.units import entry_units
 
 
@@ -86,19 +93,40 @@ def test_an_operator_copy_in_another_assembly_is_dropped_too(cfg):
     assert list(entry_units(_entry(both, ("1_1_.", "2_1_.")), cfg, None)) == ["1_1_0"]
 
 
-def test_two_interfaces_of_one_chain_with_two_copies_are_two_units(cfg):
-    # B_1 and B_2 are copies of one chain; no single motion takes A_1-B_1 onto A_1-B_2,
-    # so the two interfaces are two units even though they share their composition
+def test_two_interfaces_of_one_chain_with_two_copies_are_not_one_orbit(cfg):
+    # B_1 and B_2 are copies of one chain, but no single motion takes A_1-B_1 onto A_1-B_2:
+    # the operators alone keep the two interfaces apart
     b = [protein_chain("B_1", 8, z=4.0, sign=-1.0)]
     chains = [
         protein_chain("A_1", 16, z=0.0),
         *b,
         *copies(b, rot=(np.pi, 0.0, 0.0), shift=(30.4, 0.0, 0.0)),
     ]
-    assert len(entry_units(_entry(chains), cfg, None)) == 2
+    cm = make_mol(chains)
+    frames = operator_frames([cm])
+    asm, units, _ = extract_units(cm, cfg, None, frames, CopySieve(None))
+    inst = node_instances(asm, cm)
+    assert len(units) == 2
+    assert len({orbit_key(u, inst, frames) for u in units}) == 2
 
 
 def test_copies_in_the_deposited_model_are_not_symmetry_copies(cfg):
-    # same sequence, two asym units: no operator of the assembly relates them
-    chains = [protein_chain("C_1", 8, z=0.0), protein_chain("D_1", 8, z=100.0)]
-    assert len(entry_units(_entry(chains), cfg, None)) == 2
+    # same sequence, two asym units, no operator between them: not an orbit, whatever the
+    # older key (which does collapse them) says
+    cm = make_mol([protein_chain("C_1", 8, z=0.0), protein_chain("D_1", 8, z=100.0)])
+    frames = operator_frames([cm])
+    asm, units, _ = extract_units(cm, cfg, None, frames, CopySieve(None))
+    inst = node_instances(asm, cm)
+    assert len({orbit_key(u, inst, frames) for u in units}) == 2
+    assert (
+        len(
+            entry_units(
+                _entry(
+                    [protein_chain("C_1", 8, z=0.0), protein_chain("D_1", 8, z=100.0)]
+                ),
+                cfg,
+                None,
+            )
+        )
+        == 1
+    )

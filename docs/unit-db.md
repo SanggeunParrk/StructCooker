@@ -127,14 +127,17 @@ when it reproduces the copy to 0.01 A, never as a best fit. They are resolved on
 a copy be caught across the entry's assemblies; operators that never share an asym are kept apart and their units
 are never called equal.
 
-What this is not: two chains of the *deposited* model with the same sequence (NCS copies) are different
-coordinates, not copies of each other, and both are kept. The 2026-11 key -- node sequences plus the contact size
-in buckets of 5 within an assembly and of 10 across them -- merged those, and at the same time let real copies
-through when the two buckets disagreed: 4,920 units of the released build share an entry and a stored signature,
-and 88,311 more share an entry and their node composition.
+What this does not decide: two chains of the *deposited* model with the same sequence (NCS copies) are
+different coordinates, so no operator relates them. The 2026-11 keys still have the last word on those and are
+unchanged -- node sequences with the per-edge contact size in buckets of 5 inside an assembly, node sequences
+with the total in buckets of 10 across the assemblies of an entry. `CopySieve` drops a unit when *either* test
+matches, so nothing those keys collapsed is kept now; the operators only add what the keys could not see,
+which is a copy the two buckets disagreed about (4,920 units of the released build share an entry and a stored
+signature). On a random sample of 3,000 entries this removes 2.1% of the units, all of them copies and the
+monomers that followed from them; 233 entries change.
 
 Monomer units are read off the unit list *before* the copies go, or a chain whose copy carried the unit would
-look like a chain in no unit at all.
+look like a chain in no unit at all; that alone accounted for most of the 2.1%.
 
 ## Edge definition, 2026-12
 
