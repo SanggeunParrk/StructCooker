@@ -201,7 +201,6 @@ DB_CODES: dict[str, str] = {
     "SNC": "RFD4 synthetic PTM / NCAA peptides",
     "NSC": "RFD4 NCAA scaffold peptides",
     "OML": "RFD4 OMol (record-local molecules are singleton clusters)",
-    "RGL": "Re-Glyco (docs/reglyco-loader.md)",
 }
 
 

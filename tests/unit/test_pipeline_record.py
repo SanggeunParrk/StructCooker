@@ -191,12 +191,7 @@ def test_manifest_row_min_dist_is_blank_without_edges():
         },
         "atoms": {"xyz": np.zeros((0, 3)), "contact": np.zeros(0, bool)},
         "residues": {"chem_comp_id": [], "interface": np.zeros(0, bool)},
-        "edges": {
-            "a": np.zeros(0, int),
-            "b": np.zeros(0, int),
-            "n_atom_pairs": np.zeros(0),
-            "min_dist": np.zeros(0),
-        },
+        "edges": {"n_atom_pairs": np.zeros(0), "min_dist": np.zeros(0)},
         "water": {"xyz": [], "bridging": np.zeros(0, bool)},
         "duplex": {"a": []},
     }

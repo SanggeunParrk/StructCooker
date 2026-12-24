@@ -23,8 +23,6 @@ from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from structcooker.instructions.unit.record import graph_key
-
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -122,12 +120,7 @@ def annotate_rows(
     id2cluster: dict[str, str],
     including_na: dict[str, str],
 ) -> tuple[list[Row], int]:
-    """Add node_seq_ids, node_c40, cluster_key40, graph_key40, n_unmapped_protein, including_NA_entry.
-
-    ``graph_key40`` is ``meta.graph_key`` of the same contact graph with every protein node relabelled
-    by its 40% cluster, so units of *different* entries that hold the same complex share it: group by
-    it to see a redundancy that no single entry shows. A protein node without a cluster keeps its
-    sequence hash, which can only split a group, never merge two.
+    """Add node_seq_ids, node_c40, cluster_key40, n_unmapped_protein, including_NA_entry.
 
     Returns the new rows and the number of protein nodes without a seq_id.
     """
@@ -148,19 +141,12 @@ def annotate_rows(
             sid.append(i or "")
             c40.append(id2cluster.get(i, "") if i else "")
         unmapped_nodes += unm
-        hashes = r["node_hashes"].split("|")
-        labels = [c or h for c, h in zip(c40, hashes, strict=True)]
-        pairs = [
-            (int(a), int(b))
-            for a, _, b in (e.partition("-") for e in r["node_edges"].split("|") if e)
-        ]
         out.append(
             {
                 **r,
                 "node_seq_ids": "|".join(sid),
                 "node_c40": "|".join(c40),
                 "cluster_key40": "+".join(sorted({x for x in c40 if x})),
-                "graph_key40": graph_key(labels, pairs),
                 "n_unmapped_protein": unm,
                 "including_NA_entry": including_na.get(r["pdb_id"], ""),
             }

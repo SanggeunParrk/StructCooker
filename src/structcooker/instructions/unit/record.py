@@ -6,8 +6,7 @@ False; one node, or the base-paired strands of an isolated duplex). Stored with 
 ``from_bytes`` of ``instructions.transforms.codecs``::
 
     meta       pdb_id, assembly_id, model_id, alt_id, unit_id, resolution, release_date,
-               deposition_date, signature, graph_key (identity of the contact graph, see
-               :func:`graph_key`), truncated, n_seed_edges, schema
+               deposition_date, signature, truncated, n_seed_edges, schema
     nodes      per node (a polymer chain, a ligand with its covalent parts, or an ion):
                kind (protein|na|ligand|ion), key ("P:<seq>" | "N:<seq>" | "L:<ccd[-ccd]>" | "I:<ion>"),
                hash (md5-16 of key), chain_id (asym_oper), auth_asym_id, entity_id, ab_class (ANARCI or "")
@@ -43,29 +42,6 @@ SCHEMA = 1
 
 def _md5(s: str) -> str:
     return hashlib.md5(s.encode()).hexdigest()[:16]  # noqa: S324
-
-
-def graph_key(labels: list[str], edges: list[tuple[int, int]], rounds: int = 3) -> str:
-    """Identity of a unit's contact graph: the labelled graph, independent of node order.
-
-    Nodes carry ``labels`` (sequence hashes, CCD ids, cluster ids: whatever level the caller wants
-    two units compared at) and ``edges`` joins them. The key is a Weisfeiler-Lehman refinement of
-    those labels -- each round replaces a node's colour by its colour and its neighbours' -- hashed
-    together with the edge labels. Two units with the same key have the same complex at that level,
-    whichever chains and copies it was built from; the contact sizes play no part.
-    """
-    adj: list[list[int]] = [[] for _ in labels]
-    for a, b in edges:
-        adj[a].append(b)
-        adj[b].append(a)
-    colors = list(labels)
-    for _ in range(rounds):
-        colors = [
-            _md5(c + "<" + "|".join(sorted(colors[j] for j in adj[i])) + ">")
-            for i, c in enumerate(colors)
-        ]
-    pairs = sorted("-".join(sorted((labels[a], labels[b]))) for a, b in edges)
-    return _md5("|".join(sorted(colors)) + "#" + "|".join(pairs))
 
 
 def asm_fields(cm: CIFMol, asm: Assembly) -> dict[str, Any]:
@@ -217,7 +193,6 @@ def unit_to_record(
         meta,
         unit_id=f"{meta['pdb_id']}_{meta['assembly_id']}_{meta['model_id']}_{unit_idx}",
         signature=sig,
-        graph_key=graph_key(nodes["hash"], list(zip(e_a, e_b, strict=True))),
         truncated=bool(unit.truncated),
         n_seed_edges=len(unit.seeds),
         schema=SCHEMA,
@@ -294,7 +269,6 @@ def manifest_row(rec: dict) -> dict:
                 "release_date",
                 "deposition_date",
                 "signature",
-                "graph_key",
                 "truncated",
                 "n_seed_edges",
             )
@@ -321,9 +295,6 @@ def manifest_row(rec: dict) -> dict:
         "n_duplex_pairs": len(rec["duplex"]["a"]),
         "node_kinds": "|".join(kinds),
         "node_hashes": "|".join(nodes["hash"]),
-        "node_edges": "|".join(
-            f"{a}-{b}" for a, b in zip(ed["a"].tolist(), ed["b"].tolist(), strict=True)
-        ),
         "node_len": "|".join(
             str(len(k) - 2) if kd in ("protein", "na") else "0"
             for k, kd in zip(nodes["key"], kinds, strict=True)
