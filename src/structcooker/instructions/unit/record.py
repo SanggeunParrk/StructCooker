@@ -78,6 +78,7 @@ def unit_to_record(
     meta: dict,
     ab_class: list,
     unit_idx: int,
+    copy_idx: int = 0,
 ) -> dict:
     """Build the stored record (a dict of arrays and metadata) of one unit."""
     ix = f["ix"]
@@ -191,7 +192,7 @@ def unit_to_record(
     )
     meta = dict(
         meta,
-        unit_id=f"{meta['pdb_id']}_{meta['assembly_id']}_{meta['model_id']}_{unit_idx}",
+        unit_id=f"{meta['pdb_id']}_{meta['assembly_id']}_{meta['model_id']}_{unit_idx}_{copy_idx}",
         signature=sig,
         truncated=bool(unit.truncated),
         n_seed_edges=len(unit.seeds),

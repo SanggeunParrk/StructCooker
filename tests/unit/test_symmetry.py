@@ -10,7 +10,7 @@ from structcooker.instructions.unit import units
 from structcooker.instructions.unit.config import load_config
 from structcooker.instructions.unit.pipeline import extract_units
 from structcooker.instructions.unit.symmetry import (
-    CopySieve,
+    CopyIndex,
     node_instances,
     operator_frames,
     orbit_key,
@@ -84,13 +84,13 @@ def _interface():
 def test_an_interface_and_its_operator_copy_are_one_unit(cfg):
     pair = _interface()
     both = [*pair, *copies(pair, rot=(0.0, 0.0, 1.3), shift=(0.0, 0.0, 60.0))]
-    assert list(entry_units(_entry(both), cfg, None)) == ["1_1_0"]
+    assert list(entry_units(_entry(both), cfg, None)) == ["1_1_0_0"]
 
 
 def test_an_operator_copy_in_another_assembly_is_dropped_too(cfg):
     pair = _interface()
     both = [*pair, *copies(pair, shift=(0.0, 0.0, 60.0))]
-    assert list(entry_units(_entry(both, ("1_1_.", "2_1_.")), cfg, None)) == ["1_1_0"]
+    assert list(entry_units(_entry(both, ("1_1_.", "2_1_.")), cfg, None)) == ["1_1_0_0"]
 
 
 def test_two_interfaces_of_one_chain_with_two_copies_are_not_one_orbit(cfg):
@@ -104,29 +104,23 @@ def test_two_interfaces_of_one_chain_with_two_copies_are_not_one_orbit(cfg):
     ]
     cm = make_mol(chains)
     frames = operator_frames([cm])
-    asm, units, _ = extract_units(cm, cfg, None, frames, CopySieve(None))
+    asm, units, _ = extract_units(cm, cfg, None, frames, CopyIndex(None))
     inst = node_instances(asm, cm)
     assert len(units) == 2
     assert len({orbit_key(u, inst, frames) for u in units}) == 2
 
 
 def test_copies_in_the_deposited_model_are_not_symmetry_copies(cfg):
-    # same sequence, two asym units, no operator between them: not an orbit, whatever the
-    # older key (which does collapse them) says
+    # same sequence, two asym units, no operator between them: not one orbit, so both are
+    # stored -- the group in the unit id is what says they are copies of one another
     cm = make_mol([protein_chain("C_1", 8, z=0.0), protein_chain("D_1", 8, z=100.0)])
     frames = operator_frames([cm])
-    asm, units, _ = extract_units(cm, cfg, None, frames, CopySieve(None))
+    asm, units, _ = extract_units(cm, cfg, None, frames, CopyIndex(None))
     inst = node_instances(asm, cm)
     assert len({orbit_key(u, inst, frames) for u in units}) == 2
-    assert (
-        len(
-            entry_units(
-                _entry(
-                    [protein_chain("C_1", 8, z=0.0), protein_chain("D_1", 8, z=100.0)]
-                ),
-                cfg,
-                None,
-            )
-        )
-        == 1
+    subs = entry_units(
+        _entry([protein_chain("C_1", 8, z=0.0), protein_chain("D_1", 8, z=100.0)]),
+        cfg,
+        None,
     )
+    assert list(subs) == ["1_1_0_0", "1_1_0_1"]

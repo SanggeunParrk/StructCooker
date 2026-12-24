@@ -83,10 +83,10 @@ def test_entry_pdb_id_accepts_a_list_or_a_string():
 
 def test_entry_units_are_sub_entries_keyed_assembly_model_index(cfg):
     subs = entry_units(_entry(), cfg, None)
-    assert list(subs) == ["1_1_0"]
-    ui = subs["1_1_0"]["unit_input"]
+    assert list(subs) == ["1_1_0_0"]
+    ui = subs["1_1_0_0"]["unit_input"]
     assert isinstance(ui, UnitInput)
-    assert ui.index == 0
+    assert ui.index == (0, 0)
     assert ui.meta == {
         "pdb_id": "1abc",
         "resolution": 2.0,
@@ -105,7 +105,7 @@ def test_only_the_first_model_of_an_assembly_is_used(cfg):
 
 def test_units_repeated_in_another_assembly_are_kept_once(cfg):
     subs = entry_units(_entry(("1_1_.", "2_1_.", "3_1_.")), cfg, None)
-    assert list(subs) == ["1_1_0"]
+    assert list(subs) == ["1_1_0_0"]
 
 
 def test_assemblies_with_too_many_polymer_chains_are_skipped():
@@ -125,18 +125,18 @@ def test_assembly_without_contact_unit_gives_no_sub_entry_when_monomers_are_off(
 def test_missing_or_nan_resolution_is_stored_as_none(cfg):
     for res in (None, float("nan")):
         subs = entry_units(_entry(resolution=res), cfg, None)
-        assert subs["1_1_0"]["unit_input"].meta["resolution"] is None
+        assert subs["1_1_0_0"]["unit_input"].meta["resolution"] is None
 
 
 def test_antibody_classes_reach_the_record(cfg):
     recs = entry_records(_entry(), cfg, ab_lookup=lambda _seq: "H")
-    assert recs["1abc_1_1_0"]["nodes"]["ab_class"][:2] == ["H", "H"]
+    assert recs["1abc_1_1_0_0"]["nodes"]["ab_class"][:2] == ["H", "H"]
 
 
 def test_build_unit_record_is_unit_to_record(cfg):
-    ui = entry_units(_entry(), cfg, None)["1_1_0"]["unit_input"]
+    ui = entry_units(_entry(), cfg, None)["1_1_0_0"]["unit_input"]
     rec = build_unit_record(ui, cfg)
-    assert rec["meta"]["unit_id"] == "1abc_1_1_0"
+    assert rec["meta"]["unit_id"] == "1abc_1_1_0_0"
     assert rec["meta"]["pdb_id"] == "1abc"
     assert rec["nodes"]["kind"][:2] == ["protein", "protein"]
     assert not schemas.get("J").validate(rec)
@@ -144,8 +144,8 @@ def test_build_unit_record_is_unit_to_record(cfg):
 
 def test_entry_records_are_keyed_by_unit_id(cfg):
     recs = entry_records(_entry(("1_1_.", "2_1_.")), cfg)
-    assert list(recs) == ["1abc_1_1_0"]
-    assert recs["1abc_1_1_0"]["meta"]["unit_id"] == "1abc_1_1_0"
+    assert list(recs) == ["1abc_1_1_0_0"]
+    assert recs["1abc_1_1_0_0"]["meta"]["unit_id"] == "1abc_1_1_0_0"
 
 
 def test_default_classifier_reads_the_cache_named_by_the_environment(
@@ -188,10 +188,10 @@ def test_the_stage_config_wires_adapter_recipe_and_explode_into_unit_records():
         explode_key_sep="_",
         explode_value_key=engine["explode_value_key"],
     )
-    assert [k.decode() for k, _, _ in out] == ["1abc_1_1_0"]
+    assert [k.decode() for k, _, _ in out] == ["1abc_1_1_0_0"]
     record = from_bytes(out[0][1])
     assert not schemas.get(str(engine.get("schema", "J"))).validate(record)
-    assert record["meta"]["unit_id"] == "1abc_1_1_0"
+    assert record["meta"]["unit_id"] == "1abc_1_1_0_0"
 
 
 def test_schema_j_names_what_is_missing():
@@ -216,14 +216,14 @@ def test_the_manifest_stage_turns_a_stored_record_into_a_manifest_row(tmp_path):
 
     engine = load_engine_config(REPO / "db_configs/unit/manifest.yaml")
     assert engine["writer"]["materializer"] is write_manifest
-    record = from_bytes(to_bytes(entry_records(_entry())["1abc_1_1_0"]))
+    record = from_bytes(to_bytes(entry_records(_entry())["1abc_1_1_0_0"]))
     result = parse_dict(
         recipe_path=REPO / engine["extract_recipe_path"],
-        datadict={"key": "1abc_1_1_0", "db_data": record},
+        datadict={"key": "1abc_1_1_0_0", "db_data": record},
     )
     out = tmp_path / "manifest.tsv"
-    write_manifest({"1abc_1_1_0": result}, out)
+    write_manifest({"1abc_1_1_0_0": result}, out)
     (row,) = read_tsv(out)
-    assert row["unit_id"] == "1abc_1_1_0"
+    assert row["unit_id"] == "1abc_1_1_0_0"
     assert row["type"] == "2protein+1ligand"
     assert row["n_atoms"] == str(len(record["atoms"]["xyz"]))

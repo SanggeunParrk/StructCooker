@@ -123,7 +123,7 @@ def _record(extracted, cfg, idx=0):
 def test_record_meta_and_node_tables(extracted, cfg):
     rec = _record(extracted, cfg)
     meta = rec["meta"]
-    assert meta["unit_id"] == "1abc_1_1_0"
+    assert meta["unit_id"] == "1abc_1_1_0_0"
     assert meta["schema"] == SCHEMA
     assert meta["n_nodes"] == len(rec["nodes"]["kind"]) >= 2
     assert rec["nodes"]["kind"][:2] == ["protein", "protein"]
@@ -166,7 +166,7 @@ def test_manifest_row_summarises_the_record(extracted, cfg):
     rec = _record(extracted, cfg)
     row = manifest_row(rec)
     kinds = rec["nodes"]["kind"]
-    assert row["unit_id"] == "1abc_1_1_0"
+    assert row["unit_id"] == "1abc_1_1_0_0"
     assert row["n_nodes"] == len(kinds)
     assert row["type"].startswith("2protein")
     assert row["n_protein"] == 2

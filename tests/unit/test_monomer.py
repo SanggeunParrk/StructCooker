@@ -56,8 +56,8 @@ def _water(x, y, z, cid="W"):
 
 def test_a_lone_chain_is_a_monomer_unit(cfg):
     recs = entry_records(_entry([protein_chain("A", 8)]), cfg)
-    assert list(recs) == ["1abc_1_1_0"]
-    rec = recs["1abc_1_1_0"]
+    assert list(recs) == ["1abc_1_1_0_0"]
+    rec = recs["1abc_1_1_0_0"]
     assert rec["meta"]["n_nodes"] == 1
     assert rec["meta"]["n_seed_edges"] == 0
     assert rec["nodes"]["kind"] == ["protein"]
@@ -69,7 +69,7 @@ def test_a_lone_chain_is_a_monomer_unit(cfg):
 
 
 def test_monomer_manifest_row_has_no_contact_columns(cfg):
-    rec = entry_records(_entry([protein_chain("A", 8)]), cfg)["1abc_1_1_0"]
+    rec = entry_records(_entry([protein_chain("A", 8)]), cfg)["1abc_1_1_0_0"]
     row = manifest_row(rec)
     assert row["type"] == "1protein"
     assert row["n_seed_edges"] == 0
@@ -81,19 +81,19 @@ def test_monomer_manifest_row_has_no_contact_columns(cfg):
 def test_monomer_units_follow_the_contact_units_and_do_not_renumber_them(cfg):
     with_lone = entry_records(_entry([*_pair(), _lone("C")]), cfg)
     without = entry_records(_entry(_pair()), cfg)
-    assert list(without) == ["1abc_1_1_0"]
-    assert list(with_lone) == ["1abc_1_1_0", "1abc_1_1_1"]
+    assert list(without) == ["1abc_1_1_0_0"]
+    assert list(with_lone) == ["1abc_1_1_0_0", "1abc_1_1_1_0"]
     assert (
-        with_lone["1abc_1_1_0"]["meta"]["signature"]
-        == without["1abc_1_1_0"]["meta"]["signature"]
+        with_lone["1abc_1_1_0_0"]["meta"]["signature"]
+        == without["1abc_1_1_0_0"]["meta"]["signature"]
     )
-    mono = with_lone["1abc_1_1_1"]
+    mono = with_lone["1abc_1_1_1_0"]
     assert mono["nodes"]["key"] == ["P:" + "G" * 8]
     assert mono["meta"]["n_seed_edges"] == 0
 
 
 def test_chains_of_a_contact_unit_are_not_also_monomers(cfg):
-    assert list(entry_records(_entry(_pair()), cfg)) == ["1abc_1_1_0"]
+    assert list(entry_records(_entry(_pair()), cfg)) == ["1abc_1_1_0_0"]
 
 
 def test_symmetry_copies_of_a_monomer_are_kept_once(cfg):
@@ -106,13 +106,14 @@ def test_symmetry_copies_of_a_monomer_are_kept_once(cfg):
     assert len(entry_units(_entry(chains), cfg, None)) == 1
     # a repeated assembly adds nothing either
     subs = entry_units(_entry(chains, ("1_1_.", "2_1_.")), cfg, None)
-    assert list(subs) == ["1_1_0"]
+    assert list(subs) == ["1_1_0_0"]
 
 
-def test_equal_chains_of_the_deposited_model_are_kept_once(cfg):
-    # two asym units of one sequence: no operator relates them, the older key collapses them
+def test_equal_chains_of_the_deposited_model_share_a_group(cfg):
+    # two asym units of one sequence: no operator relates them, so both are stored, and the
+    # unit id says they are copies of one monomer
     chains = [_lone("C_1", "A" * 8, 0.0), _lone("D_1", "A" * 8, 100.0)]
-    assert len(entry_units(_entry(chains), cfg, None)) == 1
+    assert list(entry_units(_entry(chains), cfg, None)) == ["1_1_0_0", "1_1_0_1"]
 
 
 def test_different_sequences_are_different_monomers(cfg):
@@ -146,7 +147,7 @@ def test_the_polymer_chain_cap_still_skips_the_assembly():
 def test_waters_around_a_monomer_are_context_and_never_bridging(cfg):
     near = _water(3.0, 3.0, 0.0)
     far = _water(50.0, 50.0, 50.0, "V")
-    rec = entry_records(_entry([protein_chain("A", 8), near, far]), cfg)["1abc_1_1_0"]
+    rec = entry_records(_entry([protein_chain("A", 8), near, far]), cfg)["1abc_1_1_0_0"]
     assert len(rec["water"]["xyz"]) == 1
     assert not rec["water"]["bridging"].any()
 
@@ -210,8 +211,8 @@ def test_a_lone_chain_keeps_its_ion(cfg):
         "Z", [residue("ZN", "X", [("ZN", "ZN", (0.0, 0.0, 2.1))])], etype="non-polymer"
     )
     recs = entry_records(_entry([protein_chain("A", 8), zn]), cfg)
-    assert list(recs) == ["1abc_1_1_0"]
-    rec = recs["1abc_1_1_0"]
+    assert list(recs) == ["1abc_1_1_0_0"]
+    rec = recs["1abc_1_1_0_0"]
     assert rec["meta"]["n_seed_edges"] == 0  # still a monomer for a loader
     assert rec["nodes"]["kind"] == ["protein", "ion"]
 
@@ -221,5 +222,5 @@ def test_attach_small_can_be_switched_off(cfg):
         "Z", [residue("ZN", "X", [("ZN", "ZN", (0.0, 0.0, 2.1))])], etype="non-polymer"
     )
     off = load_config(overrides={"monomer.attach_small": False})
-    rec = entry_records(_entry([protein_chain("A", 8), zn]), off)["1abc_1_1_0"]
+    rec = entry_records(_entry([protein_chain("A", 8), zn]), off)["1abc_1_1_0_0"]
     assert rec["nodes"]["kind"] == ["protein"]

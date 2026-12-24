@@ -190,49 +190,49 @@ def orbit_key(
     return ("sym", comps.pop(), min(views))
 
 
-class CopySieve:
-    """Keeps the first unit of each copy, over all the assemblies of one entry.
+class CopyIndex:
+    """Numbers the units of one entry: ``(group, copy)``, copies of one complex sharing a group.
 
-    A unit is a copy when an operator of the entry maps it onto a unit already kept (exact, see
-    the module docstring), or when it repeats one under the 2026-11 keys: the same node sequences
-    and per-edge contact sizes inside an assembly (buckets of ``bucket``), the same node sequences
-    and total contact size across the assemblies of the entry (buckets of ``entry_bucket``). Those
-    keys are what collapses the copies a deposited model holds without an operator to its name;
-    the operators are there for what the keys cannot see. ``bucket=None`` leaves the decision to
-    the operators alone.
+    A unit that an operator of the entry maps onto one already numbered holds the same coordinates
+    in a different place and is dropped: there is nothing in it to learn. Anything else that repeats
+    a unit under the 2026-11 keys -- the same node sequences and contact size, which is what the
+    copies a deposited model carries look like -- is kept and numbered as the next copy of that
+    group, so a reader groups by the group number instead of trusting that one was thrown away.
+    Keys: the per-edge contact size inside an assembly (buckets of ``bucket``), the total across the
+    assemblies of an entry (buckets of ``entry_bucket``). ``bucket=None`` numbers by operators alone.
     """
 
     def __init__(self, bucket: int | None = 5, entry_bucket: int = 10) -> None:
         self.bucket = bucket
         self.entry_bucket = entry_bucket
         self.orbits: set[tuple] = set()
-        self.signatures: set[tuple] = set()
-        self.entry_keys: set[tuple] = set()
+        self.by_signature: dict[tuple, int] = {}
+        self.by_entry_key: dict[tuple, int] = {}
+        self.copies: list[int] = []
 
     def new_assembly(self) -> None:
         """Start another assembly: its per-edge signatures are its own."""
-        self.signatures = set()
+        self.by_signature = {}
 
-    def keep(
+    def place(
         self,
         unit: Unit,
         inst: list[tuple[Any, str]],
         frames: dict[str, tuple[int, np.ndarray]],
         node_keys: list[str],
-    ) -> bool:
-        """Is this unit the first of its kind? Remembers it when it is."""
+    ) -> tuple[int, int] | None:
+        """``(group, copy)`` for this unit, or None when an operator copy of it is already in."""
         orbit = orbit_key(unit, inst, frames)
-        seen = orbit in self.orbits
-        keys = (
+        if orbit in self.orbits:
+            return None
+        self.orbits.add(orbit)
+        keys: tuple[tuple[dict[tuple, int], tuple], ...] = (
             ()
             if self.bucket is None
             else (
+                (self.by_signature, unit_signature(unit, node_keys, self.bucket)),
                 (
-                    self.signatures,
-                    unit_signature(unit, node_keys, self.bucket),
-                ),
-                (
-                    self.entry_keys,
+                    self.by_entry_key,
                     (
                         tuple(sorted(node_keys[n] for n in unit.nodes)),
                         round(unit.weight / self.entry_bucket),
@@ -240,20 +240,29 @@ class CopySieve:
                 ),
             )
         )
-        seen = seen or any(k in where for where, k in keys)
-        if seen:
-            return False
-        self.orbits.add(orbit)
-        for where, k in keys:
-            where.add(k)
-        return True
+        group = next((d[k] for d, k in keys if k in d), None)
+        if group is None:
+            group = len(self.copies)
+            self.copies.append(0)
+        for d, k in keys:
+            d.setdefault(k, group)
+        copy = self.copies[group]
+        self.copies[group] += 1
+        return group, copy
 
-    def filter(
+    def number(
         self,
         units: list[Unit],
         inst: list[tuple[Any, str]],
         frames: dict[str, tuple[int, np.ndarray]],
         node_keys: list[str],
-    ) -> list[Unit]:
-        """The units that are not copies of one already seen, in order."""
-        return [u for u in units if self.keep(u, inst, frames, node_keys)]
+    ) -> tuple[list[Unit], list[tuple[int, int]]]:
+        """Return the units that are not operator copies, with their ``(group, copy)`` numbers."""
+        kept: list[Unit] = []
+        nums: list[tuple[int, int]] = []
+        for u in units:
+            n = self.place(u, inst, frames, node_keys)
+            if n is not None:
+                kept.append(u)
+                nums.append(n)
+        return kept, nums

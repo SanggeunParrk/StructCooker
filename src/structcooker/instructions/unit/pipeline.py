@@ -17,7 +17,7 @@ from structcooker.instructions.unit.detect import (
 )
 from structcooker.instructions.unit.duplex import find_duplex
 from structcooker.instructions.unit.symmetry import (
-    CopySieve,
+    CopyIndex,
     node_instances,
     operator_frames,
 )
@@ -43,14 +43,15 @@ def extract_units(
     cfg: Config,
     ab_lookup: Callable[[str], str | None] | None = None,
     frames: dict[str, tuple[int, np.ndarray]] | None = None,
-    sieve: CopySieve | None = None,
+    index: CopyIndex | None = None,
 ) -> tuple[Assembly, list[Unit], dict[tuple[int, int], int]]:
     """Return ``(assembly, units, duplex)``; units are ion-subset- and symmetry-deduplicated.
 
     Contact units come first (heaviest first); the monomer units (polymer nodes in no contact unit,
     ``cfg.monomer_*``) follow, so the index of a contact unit does not depend on them. Two units
-    that are copies of each other are one unit (``symmetry.CopySieve``); pass ``frames`` and
-    ``sieve`` to compare against the other assemblies of the same entry.
+    numbered ``(group, copy)`` in ``assembly.stats["numbers"]``, copies of one complex sharing a
+    group and operator copies dropped (``symmetry.CopyIndex``); pass ``frames`` and ``index`` to
+    number against the other assemblies of the same entry.
     """
     asm = build_assembly(cm, cfg.excluded, cfg.min_heavy)
     if not len(asm.kinds):
@@ -118,10 +119,13 @@ def extract_units(
         if cfg.monomer_enabled
         else []
     )
-    if sieve is None:
-        sieve = CopySieve(cfg.unit.weight_bucket)
-    units = sieve.filter(units, inst, frames, asm.keys)
-    units += sieve.filter(mono, inst, frames, asm.keys)
+    if index is None:
+        index = CopyIndex(cfg.unit.weight_bucket)
+    units, numbers = index.number(units, inst, frames, asm.keys)
+    more, more_numbers = index.number(mono, inst, frames, asm.keys)
+    units += more
+    numbers += more_numbers
     asm.stats["ab_class"] = ab
     asm.stats["instances"] = inst
+    asm.stats["numbers"] = numbers
     return asm, units, duplex

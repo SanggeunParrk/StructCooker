@@ -16,7 +16,11 @@ def _is_db(path: Path) -> bool:
 
 
 class UnitDB:
-    """``UnitDB(root).get("1tsr_1_1_0")``; keys are ``<pdb>_<assembly>_<model>_<unit index>``.
+    """``UnitDB(root).get("1tsr_1_1_0_0")``; keys are ``<pdb>_<assembly>_<model>_<group>_<copy>``.
+
+    The last two numbers are the unit's identity inside the entry: units with the same ``<pdb>`` and
+    ``<group>`` are copies of one complex, ``<copy>`` numbers them. Nothing else has to be read to
+    know that two units are the same thing.
 
     ``root`` is the DB directory (``$BIOMOL_ROOT/lmdb/unit/pdb``) or the ``unit_pdb.lmdb``
     inside it, a merged LMDB or a published shard collection (``shards.json``), both read through

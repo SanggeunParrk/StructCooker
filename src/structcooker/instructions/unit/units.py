@@ -29,7 +29,7 @@ from structcooker.instructions.unit.antibody import AntibodyClassifier
 from structcooker.instructions.unit.config import Config, load_config
 from structcooker.instructions.unit.pipeline import extract_units
 from structcooker.instructions.unit.record import asm_fields, unit_to_record
-from structcooker.instructions.unit.symmetry import CopySieve, operator_frames
+from structcooker.instructions.unit.symmetry import CopyIndex, operator_frames
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -52,7 +52,7 @@ class UnitInput:
     duplex: dict[tuple[int, int], int]
     meta: dict[str, Any]
     ab_class: list[str | None]
-    index: int
+    index: tuple[int, int]  # (group, copy) inside the entry
 
 
 @lru_cache(maxsize=1)
@@ -104,8 +104,10 @@ def entry_units(
     """Every unit of one decoded ``cif_pdb`` entry, as sub-entries ``{"<asm>_<model>_<index>": {...}}``.
 
     Per assembly: its first model (altloc ``.`` preferred); an assembly with more polymer chains than
-    ``assembly.max_polymer_chains`` is skipped; a unit that is a copy of one already kept is dropped,
-    whichever assembly made it (:class:`structcooker.instructions.unit.symmetry.CopySieve`).
+    ``assembly.max_polymer_chains`` is skipped; the sub-entry key ends in ``<group>_<copy>``, so
+    copies of one complex share their group over the whole entry and an operator copy, which would
+    repeat coordinates, is not stored at all
+    (:class:`structcooker.instructions.unit.symmetry.CopyIndex`).
     The units include the monomer units (``monomer`` in the params): a chain in no contact unit is a
     unit of its own, and its copies collapse like any other.
     """
@@ -125,26 +127,24 @@ def entry_units(
         cms[ck] = CIFMol.from_dict(cast("BioMolDict", item))
     # one operator table for the whole entry, so a copy is caught across its assemblies too
     frames = operator_frames(list(cms.values()))
-    sieve = CopySieve(cfg.unit.weight_bucket)
+    index = CopyIndex(cfg.unit.weight_bucket)
     out: dict[str, dict[str, UnitInput]] = {}
     for ck in keys:
         aid, mid, alt = ck.split("_")
         cm = cms[ck]
-        sieve.new_assembly()
-        asm, units, duplex = extract_units(cm, cfg, ab_lookup, frames, sieve)
+        index.new_assembly()
+        asm, units, duplex = extract_units(cm, cfg, ab_lookup, frames, index)
         n_polymer = sum(k in ("protein", "na") for k in asm.kinds)
         if n_polymer > cfg.unit.max_polymer_chains_in_assembly or not units:
             continue
         fields = asm_fields(cm, asm)
-        idx = 0
-        for u in units:
+        for u, num in zip(units, asm.stats["numbers"], strict=True):
             meta = {**base_meta, "assembly_id": aid, "model_id": mid, "alt_id": alt}
-            out[f"{aid}_{mid}_{idx}"] = {
+            out[f"{aid}_{mid}_{num[0]}_{num[1]}"] = {
                 "unit_input": UnitInput(
-                    asm, fields, u, duplex, meta, asm.stats["ab_class"], idx
+                    asm, fields, u, duplex, meta, asm.stats["ab_class"], num
                 )
             }
-            idx += 1
     return out
 
 
@@ -165,7 +165,7 @@ def build_unit_record(
         cfg or default_config(),
         unit_input.meta,
         unit_input.ab_class,
-        unit_input.index,
+        *unit_input.index,
     )
 
 

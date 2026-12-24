@@ -127,17 +127,17 @@ when it reproduces the copy to 0.01 A, never as a best fit. They are resolved on
 a copy be caught across the entry's assemblies; operators that never share an asym are kept apart and their units
 are never called equal.
 
-What this does not decide: two chains of the *deposited* model with the same sequence (NCS copies) are
-different coordinates, so no operator relates them. The 2026-11 keys still have the last word on those and are
-unchanged -- node sequences with the per-edge contact size in buckets of 5 inside an assembly, node sequences
-with the total in buckets of 10 across the assemblies of an entry. `CopySieve` drops a unit when *either* test
-matches, so nothing those keys collapsed is kept now; the operators only add what the keys could not see,
-which is a copy the two buckets disagreed about (4,920 units of the released build share an entry and a stored
-signature). On a random sample of 3,000 entries this removes 2.1% of the units, all of them copies and the
-monomers that followed from them; 233 entries change.
+Two chains of the *deposited* model with the same sequence (NCS copies) are different coordinates, so no
+operator relates them and they are **not** dropped: `CopyIndex` keeps them and gives them one group with a copy
+number each, so a reader groups by `(pdb_id, group)` instead of trusting that one was thrown away. Which units
+share a group is the 2026-11 keys' decision, unchanged: node sequences with the per-edge contact size in buckets
+of 5 inside an assembly, node sequences with the total in buckets of 10 across the assemblies of an entry.
+An operator copy is the one thing dropped outright, because it repeats coordinates and holds nothing to learn;
+in the released build 4,920 units share an entry and a stored signature, which is what the two buckets
+disagreeing let through.
 
-Monomer units are read off the unit list *before* the copies go, or a chain whose copy carried the unit would
-look like a chain in no unit at all; that alone accounted for most of the 2.1%.
+Monomer units are read off the unit list *before* the operator copies go, or a chain whose copy carried the
+unit would look like a chain in no unit at all.
 
 ## Edge definition, 2026-12
 
@@ -198,7 +198,10 @@ The release published on 2026-10-28 (`lmdb/interface/pdb`, contact units only) w
 the manifests and a per-entry `done.tsv`; the stages produce the same records (checked) but one merged LMDB, no `shard`
 column and no `done.tsv` (entries without a unit are counted from `cif_metadata` in `report.md`).
 
-Key = `<pdb>_<assembly>_<model>_<index>` (e.g. `1tsr_1_1_0`). Values use the repository codec
+Key = `<pdb>_<assembly>_<model>_<group>_<copy>` (e.g. `1tsr_1_1_0_0`). The last two numbers carry the
+redundancy: same `<pdb>` and `<group>` means the same complex, `<copy>` numbers the copies of it the entry
+holds, over all of its assemblies (*Symmetry copies* above). Group by `(pdb_id, group)` to take one of each.
+Values use the repository codec
 (`codecs.to_bytes`: zstd + numpy arrays). Records are self-contained: no lookup into `cif_pdb` is needed.
 
 ```python
