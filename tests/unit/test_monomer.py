@@ -97,11 +97,22 @@ def test_chains_of_a_contact_unit_are_not_also_monomers(cfg):
 
 
 def test_symmetry_copies_of_a_monomer_are_kept_once(cfg):
-    chains = [_lone("C", z=100.0), _lone("D", z=200.0), _lone("E", z=300.0)]
+    # one chain under three operators of the assembly
+    chains = [
+        _lone("C_1", "A" * 8, 0.0),
+        _lone("C_2", "A" * 8, 100.0),
+        _lone("C_3", "A" * 8, 200.0),
+    ]
     assert len(entry_units(_entry(chains), cfg, None)) == 1
     # a repeated assembly adds nothing either
     subs = entry_units(_entry(chains, ("1_1_.", "2_1_.")), cfg, None)
     assert list(subs) == ["1_1_0"]
+
+
+def test_two_chains_of_the_deposited_model_stay_two_monomers(cfg):
+    # equal sequences, two asym units: different coordinates, not copies of each other
+    chains = [_lone("C_1", "A" * 8, 0.0), _lone("D_1", "A" * 8, 100.0)]
+    assert len(entry_units(_entry(chains), cfg, None)) == 2
 
 
 def test_different_sequences_are_different_monomers(cfg):

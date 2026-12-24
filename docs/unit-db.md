@@ -51,8 +51,8 @@ Water is never a node.
 edge; every other node that has a significant edge touching R joins (one hop only, so a complex does not
 percolate): >= 3 of its residues touch R for a polymer, one contact for an ion or ligand. Caps: 6 polymers,
 4 ligands, 8 ions per unit; a unit that hit a cap is flagged `truncated`. Units with the same node set are merged
-(`n_seed_edges`), units equal in node sequences and contact size are deduplicated within an entry (symmetry copies
-and repeated assemblies), assemblies with more than 60 polymer chains are skipped.
+(`n_seed_edges`), a unit that a symmetry operator of the entry maps onto one already kept is dropped (*Symmetry
+copies* below), assemblies with more than 60 polymer chains are skipped.
 
 **Forced partners** (bypass the caps, up to 10 polymers):
 
@@ -82,8 +82,8 @@ zinc or a haem protein without its haem is not the structure that was solved. A 
 to seed an edge is a contact unit instead; `monomer.attach_small: false` restores the stripped chains of the
 2026-11 release. A chain of a complex is already in that complex's unit and is not
 repeated as a monomer, but a *copy* of its sequence that touches nothing is one (it counts as a monomer of that
-sequence). Monomers dedup like every unit: equal sequences within an entry, including the other assemblies,
-are kept once, and they are numbered after the contact units, so a contact unit keeps its index. Waters are stored
+sequence). Monomers dedup like every unit: a copy an operator makes, in this assembly or another of the entry,
+is kept once, and they are numbered after the contact units, so a contact unit keeps its index. Waters are stored
 around a monomer by the same 4.0 A rule; none is `bridging` (that needs two nodes). `novel_pair` of a monomer is
 `novel_protein` (its cluster set is one cluster). Switch off with `monomer.enabled: false`, which reproduces the
 earlier DB record for record.
@@ -107,6 +107,34 @@ node type is lost, so the rule stays as it is.
 **Other rules.** First model of each assembly (NMR entries: model 1); altloc: the no-altloc `.` entry, else the first;
 modified residues map to their parent through the CCD canonical one-letter code (unknown -> `X` / `N`); atoms with no
 coordinates are not stored; every bioassembly of an entry is processed, and units repeated across assemblies are kept once.
+
+## Symmetry copies, 2026-12
+
+An assembly is built by applying the operators of `pdbx_struct_oper_list` to the deposited asym units, so every
+chain instance is a pair `(asym, operator)` and says so in its chain id (`A_1`). Its coordinates are `M_o R_a`.
+Two units are therefore the same structure exactly when one rigid motion `T` maps the first onto the second, that
+is when `M_o' = T M_o` holds with the same `T` for every paired node. Writing a unit in the frame of one of its
+own nodes cancels `T`, which gives an identity to compare:
+
+    key(U) = min over u in U of sorted((part(v), M_ou^-1 M_ov) for v in U)
+
+Equal keys mean symmetry copies, unequal keys mean different structures. The operators decide it; no contact
+size, distance or tolerance enters (`instructions/unit/symmetry.py`).
+
+The operators are not stored with the entry, but they are recoverable: two instances of one asym hold the same
+atoms in the same order, so the rigid motion between their coordinates *is* `M_o M_p^-1`, and it is accepted only
+when it reproduces the copy to 0.01 A, never as a best fit. They are resolved once per entry, which is what lets
+a copy be caught across the entry's assemblies; operators that never share an asym are kept apart and their units
+are never called equal.
+
+What this is not: two chains of the *deposited* model with the same sequence (NCS copies) are different
+coordinates, not copies of each other, and both are kept. The 2026-11 key -- node sequences plus the contact size
+in buckets of 5 within an assembly and of 10 across them -- merged those, and at the same time let real copies
+through when the two buckets disagreed: 4,920 units of the released build share an entry and a stored signature,
+and 88,311 more share an entry and their node composition.
+
+Monomer units are read off the unit list *before* the copies go, or a chain whose copy carried the unit would
+look like a chain in no unit at all.
 
 ## Edge definition, 2026-12
 

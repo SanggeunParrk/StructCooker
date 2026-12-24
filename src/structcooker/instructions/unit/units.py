@@ -29,6 +29,7 @@ from structcooker.instructions.unit.antibody import AntibodyClassifier
 from structcooker.instructions.unit.config import Config, load_config
 from structcooker.instructions.unit.pipeline import extract_units
 from structcooker.instructions.unit.record import asm_fields, unit_to_record
+from structcooker.instructions.unit.symmetry import operator_frames, orbit_key
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -103,10 +104,10 @@ def entry_units(
     """Every unit of one decoded ``cif_pdb`` entry, as sub-entries ``{"<asm>_<model>_<index>": {...}}``.
 
     Per assembly: its first model (altloc ``.`` preferred); an assembly with more polymer chains than
-    ``assembly.max_polymer_chains`` is skipped; a unit equal in node sequences and (bucketed) contact
-    size to one already kept in this entry is dropped (symmetry copies, repeated assemblies). The
-    units include the monomer units (``monomer`` in the params): a chain in no contact unit is a unit
-    of its own, equal chains of other assemblies collapse like any other symmetry copy.
+    ``assembly.max_polymer_chains`` is skipped; a unit that an operator of the entry maps onto one
+    already kept is dropped, whichever assembly made it (:mod:`structcooker.instructions.unit.symmetry`).
+    The units include the monomer units (``monomer`` in the params): a chain in no contact unit is a
+    unit of its own, and its copies collapse like any other.
     """
     md = entry["metadata_dict"]
     base_meta = {
@@ -115,21 +116,29 @@ def entry_units(
         "release_date": md.get("release_date"),
         "deposition_date": md.get("deposition_date"),
     }
-    seen: set[tuple[tuple[str, ...], int]] = set()
-    out: dict[str, dict[str, UnitInput]] = {}
-    for ck in select_assembly_keys(entry["assembly_dict"]):
+    keys = select_assembly_keys(entry["assembly_dict"])
+    cms = {}
+    for ck in keys:
         aid, mid, alt = ck.split("_")
         item = dict(entry["assembly_dict"][ck])
         item["metadata"] = {**md, "assembly_id": aid, "model_id": mid, "alt_id": alt}
-        cm = CIFMol.from_dict(cast("BioMolDict", item))
-        asm, units, duplex = extract_units(cm, cfg, ab_lookup)
+        cms[ck] = CIFMol.from_dict(cast("BioMolDict", item))
+    # one operator table for the whole entry, so a copy is caught across its assemblies too
+    frames = operator_frames(list(cms.values()))
+    seen: set[tuple] = set()
+    out: dict[str, dict[str, UnitInput]] = {}
+    for ck in keys:
+        aid, mid, alt = ck.split("_")
+        cm = cms[ck]
+        asm, units, duplex = extract_units(cm, cfg, ab_lookup, frames)
         n_polymer = sum(k in ("protein", "na") for k in asm.kinds)
         if n_polymer > cfg.unit.max_polymer_chains_in_assembly or not units:
             continue
         fields = asm_fields(cm, asm)
+        inst = asm.stats["instances"]
         idx = 0
         for u in units:
-            sig = (tuple(sorted(asm.keys[x] for x in u.nodes)), round(u.weight / 10))
+            sig = orbit_key(u, inst, frames)
             if sig in seen:
                 continue
             seen.add(sig)

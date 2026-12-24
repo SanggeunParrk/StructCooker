@@ -10,13 +10,17 @@ from structcooker.instructions.unit.adapt import Assembly, build_assembly
 from structcooker.instructions.unit.config import Config
 from structcooker.instructions.unit.detect import (
     Unit,
-    dedup,
     drop_ion_subsets,
     find_units,
     monomer_units,
     significant_edges,
 )
 from structcooker.instructions.unit.duplex import find_duplex
+from structcooker.instructions.unit.symmetry import (
+    dedup_symmetry,
+    node_instances,
+    operator_frames,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -35,12 +39,17 @@ def _resolved_residues(asm: Assembly) -> np.ndarray:
 
 
 def extract_units(
-    cm: CIFMol, cfg: Config, ab_lookup: Callable[[str], str | None] | None = None
+    cm: CIFMol,
+    cfg: Config,
+    ab_lookup: Callable[[str], str | None] | None = None,
+    frames: dict[str, tuple[int, np.ndarray]] | None = None,
 ) -> tuple[Assembly, list[Unit], dict[tuple[int, int], int]]:
     """Return ``(assembly, units, duplex)``; units are ion-subset- and symmetry-deduplicated.
 
     Contact units come first (heaviest first); the monomer units (polymer nodes in no contact unit,
-    ``cfg.monomer_*``) follow, so the index of a contact unit does not depend on them.
+    ``cfg.monomer_*``) follow, so the index of a contact unit does not depend on them. Two units
+    related by an operator of the assembly are one unit (``symmetry.dedup_symmetry``); pass
+    ``frames`` to compare against the other assemblies of the same entry.
     """
     asm = build_assembly(cm, cfg.excluded, cfg.min_heavy)
     if not len(asm.kinds):
@@ -89,9 +98,14 @@ def extract_units(
         sizes=sizes,
         sig=sig,
     )
-    units = dedup(drop_ion_subsets(units, asm.kinds), asm.keys, cfg.unit.weight_bucket)
-    if cfg.monomer_enabled:
-        mono = monomer_units(
+    inst = node_instances(asm, cm)
+    if frames is None:
+        frames = operator_frames([cm])
+    units = drop_ion_subsets(units, asm.kinds)
+    # which chains are monomers is read off the units before the copies go, or a chain whose
+    # copy carried the unit would look like a chain in no unit at all
+    mono = (
+        monomer_units(
             units,
             asm.kinds,
             sizes,
@@ -100,6 +114,12 @@ def extract_units(
             sig=sig if cfg.monomer_attach_small else None,
             ucfg=cfg.unit,
         )
-        units += dedup(mono, asm.keys, cfg.unit.weight_bucket)
+        if cfg.monomer_enabled
+        else []
+    )
+    seen: set[tuple] = set()
+    units = dedup_symmetry(units, inst, frames, seen)
+    units += dedup_symmetry(mono, inst, frames, seen)
     asm.stats["ab_class"] = ab
+    asm.stats["instances"] = inst
     return asm, units, duplex
