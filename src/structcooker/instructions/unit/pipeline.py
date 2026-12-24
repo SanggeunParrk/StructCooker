@@ -14,6 +14,7 @@ from structcooker.instructions.unit.detect import (
     drop_ion_subsets,
     find_units,
     monomer_units,
+    significant_edges,
 )
 from structcooker.instructions.unit.duplex import find_duplex
 
@@ -64,6 +65,17 @@ def extract_units(
             d["hb_cutoff"],
             tuple(d["c1_range"]),
         )
+    sizes = _resolved_residues(asm)
+    sig = significant_edges(
+        asm.xyz,
+        asm.node_idx,
+        asm.res_idx,
+        asm.kinds,
+        cfg.contact,
+        cfg.unit,
+        donor=asm.donor,
+        sizes=sizes,
+    )
     units = find_units(
         asm.xyz,
         asm.node_idx,
@@ -74,11 +86,19 @@ def extract_units(
         donor=asm.donor,
         ab_class=ab,
         duplex=duplex,
+        sizes=sizes,
+        sig=sig,
     )
     units = dedup(drop_ion_subsets(units, asm.kinds), asm.keys, cfg.unit.weight_bucket)
     if cfg.monomer_enabled:
         mono = monomer_units(
-            units, asm.kinds, _resolved_residues(asm), duplex, cfg.monomer_min_residues
+            units,
+            asm.kinds,
+            sizes,
+            duplex,
+            cfg.monomer_min_residues,
+            sig=sig if cfg.monomer_attach_small else None,
+            ucfg=cfg.unit,
         )
         units += dedup(mono, asm.keys, cfg.unit.weight_bucket)
     asm.stats["ab_class"] = ab

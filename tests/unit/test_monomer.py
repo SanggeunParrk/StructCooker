@@ -191,3 +191,24 @@ def test_manifest_class_totals_separate_monomers_from_protein_protein():
     assert not mono_pred(pair)
     assert pp_pred(pair)
     assert not pp_pred(mono)
+
+
+def test_a_lone_chain_keeps_its_ion(cfg):
+    """A metal bound to one chain is not an interface, but the chain is not stored without it."""
+    zn = chain(
+        "Z", [residue("ZN", "X", [("ZN", "ZN", (0.0, 0.0, 2.1))])], etype="non-polymer"
+    )
+    recs = entry_records(_entry([protein_chain("A", 8), zn]), cfg)
+    assert list(recs) == ["1abc_1_1_0"]
+    rec = recs["1abc_1_1_0"]
+    assert rec["meta"]["n_seed_edges"] == 0  # still a monomer for a loader
+    assert rec["nodes"]["kind"] == ["protein", "ion"]
+
+
+def test_attach_small_can_be_switched_off(cfg):
+    zn = chain(
+        "Z", [residue("ZN", "X", [("ZN", "ZN", (0.0, 0.0, 2.1))])], etype="non-polymer"
+    )
+    off = load_config(overrides={"monomer.attach_small": False})
+    rec = entry_records(_entry([protein_chain("A", 8), zn]), off)["1abc_1_1_0"]
+    assert rec["nodes"]["kind"] == ["protein"]

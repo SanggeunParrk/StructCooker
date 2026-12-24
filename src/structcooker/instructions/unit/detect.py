@@ -8,6 +8,15 @@ Every significant edge (node pair) seeds one unit: R = the contacting residues o
 sides; every other node with a significant edge that touches R joins (one hop only, so
 a complex does not percolate into one blob). Units with the same node set are merged;
 symmetry copies are removed by ``unit_signature``.
+
+An edge is significant when both polymer sides have enough contacting residues
+(``ContactCfg.polymer_need``: ``min_residues`` for proteins, ``min_na_residues`` for NA, capped by
+the chain's own length so that peptides and short oligonucleotides are not silently dropped) and the
+contact has at least ``min_atom_pairs`` heavy-atom pairs. Protein, NA, ligand and ion nodes all pair
+with each other except ligand-ligand, ligand-ion and ion-ion (``UnitCfg.allowed_pairs``): a ligand
+bound to RNA or a strand pairing with a strand is an interface like any other. An ion still seeds a
+unit only when it bridges two nodes; a ligand or ion bound to a single chain is kept as part of that
+chain's unit, monomer units included (:func:`monomer_units`).
 """
 
 from __future__ import annotations
@@ -29,13 +38,36 @@ class ContactCfg:
     """Thresholds for deciding that two nodes are in contact."""
 
     cutoff: float = 5.0
-    min_residues: int = 5  # polymer-polymer: contacting residues on BOTH sides
+    min_residues: int = 5  # protein-protein: contacting residues on BOTH sides
+    min_na_residues: int = 3  # na-na / na-protein: contacting residues on the NA side
+    min_atom_pairs: int = (
+        10  # polymer-polymer: contacting heavy-atom pairs (guards short chains)
+    )
     min_ligand_atoms: int = 3  # polymer-ligand: ligand atoms in contact
     min_ligand_residues: int = 2  # polymer-ligand: polymer residues in contact
     ion_cutoff: float = (
         3.0  # coordination distance (MetalPDB / InterMetalDB); only N/O/S donors count
     )
     min_ion_residues: int = 1
+    size_aware: bool = True  # cap the residue thresholds by the chains' own lengths (False = pre-2026-12 rule)
+
+    def polymer_need(
+        self, kind: str, size: int | None = None, other: int | None = None
+    ) -> int:
+        """Contacting residues required on one polymer side.
+
+        ``min_residues`` (proteins) or ``min_na_residues`` (NA), capped by the length of *either*
+        chain: a 4-residue peptide cannot show five contacting residues, and neither can the
+        receptor it binds, so both sides are judged by what the shorter chain makes possible
+        (``min_atom_pairs`` keeps thin crystal brushes out instead).
+        """
+        need = self.min_na_residues if kind == "na" else self.min_residues
+        if not self.size_aware:
+            return need
+        for n in (size, other):
+            if n is not None:
+                need = min(need, int(n))
+        return max(1, need)
 
 
 @dataclass
@@ -50,7 +82,9 @@ class UnitCfg:
         {
             ("protein", "protein"),
             ("na", "protein"),
+            ("na", "na"),
             ("ligand", "protein"),
+            ("ligand", "na"),
             ("ion", "protein"),
             ("ion", "na"),
         }
@@ -205,7 +239,14 @@ def node_edges(
     return out
 
 
-def _significant(e: Edge, kinds: list[str], ccfg: ContactCfg, ucfg: UnitCfg) -> bool:
+def _significant(
+    e: Edge,
+    kinds: list[str],
+    ccfg: ContactCfg,
+    ucfg: UnitCfg,
+    sizes: np.ndarray | list[int] | None = None,
+) -> bool:
+    """Is this contact an interface? ``sizes[n]`` = resolved residues of node n (see ``polymer_need``)."""
     ka, kb = kinds[e.a], kinds[e.b]
     if (ka, kb) not in ucfg.allowed_pairs and (kb, ka) not in ucfg.allowed_pairs:
         return False
@@ -219,8 +260,45 @@ def _significant(e: Edge, kinds: list[str], ccfg: ContactCfg, ucfg: UnitCfg) -> 
             else:
                 atoms, pol_res = e.atoms_b, e.res_a
             min_atoms = 1 if small == "ion" else ccfg.min_ligand_atoms
-            return len(atoms) >= min_atoms and len(pol_res) >= k
-    return min(len(e.res_a), len(e.res_b)) >= ccfg.min_residues
+            need = (
+                min(k, int(sizes[e.b if ka == small else e.a]))
+                if sizes is not None and ccfg.size_aware
+                else k
+            )
+            return len(atoms) >= min_atoms and len(pol_res) >= max(1, need)
+    sa = None if sizes is None else sizes[e.a]
+    sb = None if sizes is None else sizes[e.b]
+    return (
+        len(e.res_a) >= ccfg.polymer_need(ka, sa, sb)
+        and len(e.res_b) >= ccfg.polymer_need(kb, sb, sa)
+        and e.n_atom_pairs >= ccfg.min_atom_pairs
+    )
+
+
+def significant_edges(
+    xyz: np.ndarray,
+    node_idx: np.ndarray,
+    res_idx: np.ndarray,
+    kinds: list[str],
+    ccfg: ContactCfg | None = None,
+    ucfg: UnitCfg | None = None,
+    *,
+    donor: np.ndarray | None = None,
+    sizes: np.ndarray | list[int] | None = None,
+) -> dict[tuple[int, int], Edge]:
+    """Return the interfaces of an assembly: ``node_edges`` filtered by :func:`_significant`."""
+    ccfg, ucfg = ccfg or ContactCfg(), ucfg or UnitCfg()
+    edges = node_edges(xyz, node_idx, res_idx, kinds, ccfg, donor)
+    return {k: e for k, e in edges.items() if _significant(e, kinds, ccfg, ucfg, sizes)}
+
+
+def partners_of(sig: dict[tuple[int, int], Edge]) -> dict[int, set[int]]:
+    """``node -> the nodes it has a significant edge to``."""
+    out: dict[int, set[int]] = {}
+    for a, b in sig:
+        out.setdefault(a, set()).add(b)
+        out.setdefault(b, set()).add(a)
+    return out
 
 
 def _side(e: Edge, node: int) -> int:
@@ -253,6 +331,8 @@ def find_units(
     donor: np.ndarray | None = None,
     ab_class: list[str | None] | None = None,
     duplex: dict[tuple[int, int], int] | None = None,
+    sizes: np.ndarray | list[int] | None = None,
+    sig: dict[tuple[int, int], Edge] | None = None,
 ) -> list[Unit]:
     """One unit per significant edge (merged by node set); see the module docstring.
 
@@ -268,12 +348,11 @@ def find_units(
     duplex = duplex or {}
     if sum(k in ("protein", "na") for k in kinds) > ucfg.max_polymer_chains_in_assembly:
         return []
-    edges = node_edges(xyz, node_idx, res_idx, kinds, ccfg, donor)
-    sig = {k: e for k, e in edges.items() if _significant(e, kinds, ccfg, ucfg)}
-    partners: dict[int, set[int]] = {}
-    for a, b in sig:
-        partners.setdefault(a, set()).add(b)
-        partners.setdefault(b, set()).add(a)
+    if sig is None:
+        sig = significant_edges(
+            xyz, node_idx, res_idx, kinds, ccfg, ucfg, donor=donor, sizes=sizes
+        )
+    partners = partners_of(sig)
     dup_partners: dict[int, set[int]] = {}
     for a, b in duplex:
         dup_partners.setdefault(a, set()).add(b)
@@ -343,6 +422,10 @@ def find_units(
                     if "ligand" in small
                     else ucfg.join_min_residues
                 )
+                if (
+                    sizes is not None and ccfg.size_aware
+                ):  # a short chain joins with all it has
+                    need = max(1, min(need, int(sizes[c])))
             else:
                 need = 1
             if s >= need:
@@ -451,14 +534,20 @@ def monomer_units(
     sizes: list[int] | np.ndarray,
     duplex: dict[tuple[int, int], int] | None = None,
     min_residues: int = 1,
+    sig: dict[tuple[int, int], Edge] | None = None,
+    ucfg: UnitCfg | None = None,
 ) -> list[Unit]:
-    """Edge-less units for the polymer nodes no unit holds.
+    """Units for the polymer nodes no contact unit holds, with their bound ligands and ions.
 
     ``sizes[n]`` is the number of resolved residues of node ``n``. Every protein / NA node that is in
     none of ``units`` and has at least ``min_residues`` resolved residues becomes a unit of its own
-    (no edges, no seeds). Base-paired NA strands stay together, as in :func:`find_units`: free strands
-    joined by ``duplex`` pairs form one unit. Ligands and ions never make a monomer; a ligand
-    covalently bonded to the chain is already part of its node (``adapt.build_assembly``).
+    (no seeds, so ``n_seed_edges`` stays 0 and a loader still finds monomers by it). Base-paired NA
+    strands stay together, as in :func:`find_units`: free strands joined by ``duplex`` pairs form one
+    unit. A ligand covalently bonded to the chain is already part of its node
+    (``adapt.build_assembly``); with ``sig`` a non-covalent ligand or ion whose significant edges all
+    point into the group joins it as well (caps ``max_ligands`` / ``max_ions``), so a lone chain keeps
+    the metal or cofactor it was solved with instead of being stored stripped. Ligands and ions never
+    make a unit of their own.
     """
     covered = {n for u in units for n in u.nodes}
     free = [
@@ -480,7 +569,31 @@ def monomer_units(
     groups: dict[int, list[int]] = {}
     for n in free:
         groups.setdefault(find(n), []).append(n)
-    return [Unit(sorted(g)) for _, g in sorted(groups.items())]
+    out = []
+    for _, g in sorted(groups.items()):
+        nodes = sorted(g)
+        edges: list[Edge] = []
+        if sig is not None:
+            u = ucfg or UnitCfg()
+            inside = set(nodes)
+            # a ligand / ion joins when every node it touches is in this group (nothing shared with
+            # a contact unit, nothing bridging to a chain outside)
+            small = sorted(
+                m
+                for m, partners in partners_of(sig).items()
+                if kinds[m] in ("ligand", "ion") and partners and partners <= inside
+            )
+            cap = {"ligand": u.max_ligands, "ion": u.max_ions}
+            taken = {"ligand": 0, "ion": 0}
+            for m in small:
+                if taken[kinds[m]] >= cap[kinds[m]]:
+                    continue
+                taken[kinds[m]] += 1
+                nodes.append(m)
+            inside = set(nodes)
+            edges = [e for k, e in sorted(sig.items()) if set(k) <= inside]
+        out.append(Unit(sorted(nodes), edges))
+    return out
 
 
 def dedup(units: list[Unit], node_keys: list[str], bucket: int = 5) -> list[Unit]:

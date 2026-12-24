@@ -20,7 +20,7 @@ def test_default_config_file_exists_and_loads():
     assert cfg.unit.weight_bucket == cfg.raw["dedup"]["weight_bucket"]
     assert cfg.min_heavy == 6
     assert (cfg.water_near, cfg.water_bridge) == (4.0, 3.5)
-    assert cfg.duplex["min_bp"] == 4
+    assert cfg.duplex["min_bp"] == 3
     assert isinstance(cfg.excluded, frozenset)
     assert len(cfg.excluded) > 0
 

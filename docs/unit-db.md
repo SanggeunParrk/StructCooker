@@ -7,9 +7,10 @@ protein + ligand + ions, ...) or a **monomer unit**: a polymer chain that touche
 cut into units once; which units a model sees (monomers only, complexes only, a class of chains) is a
 filter on the manifest, not another DB. Voxelisation or cropping is left to the consumer.
 
-> **State.** `lmdb/unit/pdb` has not been built yet. The units of the 2026-10-28 release (850,925, all contact
-> units, no monomers) sit in the earlier tree `lmdb/interface/pdb`; the counts below that name a number
-> describe that build. Build the new one with the command under [Reproduce](#reproduce).
+> **State.** The edge definition changed on 2026-12-24 (*Edge definition, 2026-12* below) and `lmdb/unit/pdb`
+> has **not** been rebuilt with it: the tree on BioAI (944,828 units, built 2026-11-10, patched 11-11) is still the
+> 2026-11 definition, and the counts in this file that name a number describe that build. The older
+> `lmdb/interface/pdb` on cssb is older still (contact units only, no monomers).
 
 Code: `src/structcooker/instructions/unit/` · thresholds: `src/structcooker/instructions/unit/params/` ·
 stages: `db_configs/unit/` (set manifest `db_configs/MANIFEST_unit.yaml`, part of `MANIFEST_all.yaml`) ·
@@ -31,11 +32,20 @@ Water is never a node.
 
 **Edges** (all thresholds in `src/structcooker/instructions/unit/params/unit.yaml`):
 
-- polymer-polymer: heavy atoms < 5.0 A apart, and >= 5 contacting residues on *both* sides
-- protein-ligand: >= 3 ligand heavy atoms within 5.0 A and >= 2 contacting polymer residues
+- polymer-polymer: heavy atoms < 5.0 A apart, >= 10 contacting atom pairs, and enough contacting residues on
+  *both* sides: 5 between proteins, 3 where a side is NA (`min_residues`, `min_na_residues`). Neither
+  threshold can exceed the length of either chain (`size_aware`), so a 4-residue peptide and the groove it sits
+  in are judged by the 4 residues that can touch, not dropped for lacking a fifth; `min_atom_pairs` is what keeps
+  a thin crystal brush out. Set `contact.size_aware: false` for the fixed 5-residue rule of the 2026-11 release.
+- polymer-ligand: >= 3 ligand heavy atoms within 5.0 A and >= 2 contacting polymer residues — on NA as on protein,
+  so a riboswitch with its metabolite or an intercalated DNA is a unit (2gdi: RNA + TPP + Mg, nothing before)
+- NA-NA: an ordinary polymer-polymer edge. Base pairing is no longer the only way two strands meet: tertiary
+  contacts, junctions and short overhangs count (3khc: the 4-nt strand pairing with the 8-mer over the flipped-out
+  damaged base was a lone monomer before)
 - ion: N / O / S donors of a polymer within 3.0 A (MetalPDB and InterMetalDB use the same distance); an
-  ion starts a unit only when it bridges >= 2 nodes (an ion on one chain is not an interface)
-- NA-NA and NA-ligand are not edges (extension point: `unit.allowed_pairs`)
+  ion starts a unit only when it bridges >= 2 nodes (an ion on one chain is not an interface), but it is stored
+  with the chain it binds, monomer units included (see *Monomer units*)
+- not edges: ligand-ligand, ligand-ion, ion-ion (`unit.allowed_pairs`)
 
 **Units.** Every significant edge seeds one unit. R = the contacting residues of both sides of the seed
 edge; every other node that has a significant edge touching R joins (one hop only, so a complex does not
@@ -49,9 +59,11 @@ and repeated assemblies), assemblies with more than 60 polymer chains are skippe
 - *antibody / TCR*: chains are typed from sequence with ANARCI (IMGT): H, K, L, TCR A, B, G, D. A unit that
   holds one gets its best-contacting complementary chain (H with K/L, A with B, G with D). A bare H-L unit
   is dropped when a larger unit contains the pair. Nanobodies and scFvs are single chains.
-- *double-stranded NA*: two NA chains are a duplex when they share >= 4 base pairs (C1'-C1' 8-12 A and >= 2
+- *double-stranded NA*: two NA chains are a duplex when they share >= 3 base pairs (C1'-C1' 8-12 A and >= 2
   base N/O pairs within 3.5 A; mismatches, wobble, Hoogsteen count; DNA, RNA and hybrids alike). A unit that holds
-  a strand gets every strand it base-pairs with, whether or not the partner touches the protein.
+  a strand gets every strand it base-pairs with, whether or not the partner touches the protein. The threshold
+  was 4 until 2026-12: one flipped-out or mismatched base is enough to lose a pair, and a 4-nt overhang then fell
+  out of its own duplex.
 
 **Ligand exclusion** (`src/structcooker/instructions/unit/params/ligand_exclusion.yaml`, categories switched in the config): the AF3
 crystallisation aids (SO4, GOL, EDO, PO4, ACT, PEG, DMS, TRS, PGE, PG4, FMT, EPE, MPD, MES, CD, IOD; transcribed
@@ -59,13 +71,16 @@ from the AF3 SI from memory, not yet checked against the PDF), further common ad
 ions / halides, detergents and lipids. Other ions are nodes. Ligands below 6 heavy atoms are dropped.
 
 **Monomer units** (`monomer` in `params/unit.yaml`, on by default). After the contact units are found, every
-protein / NA node that no unit holds becomes a unit of its own: one node, no edges (`n_seed_edges` = 0, `edges`
-empty, `contact` / `interface` all False), `min_residues` = 4 resolved residues. Free NA strands that base-pair stay
+protein / NA node that no contact unit holds becomes a unit of its own: no seed (`n_seed_edges` = 0),
+`min_residues` = 4 resolved residues. Free NA strands that base-pair stay
 together as one unit, as in a contact unit; this is the only way a monomer unit holds two nodes, so a loader filters
 monomers on `n_seed_edges == 0`, not on `n_nodes == 1`. Ligands and ions never make a unit. A ligand that is
 covalently bonded to the chain is part of its node, so glycosylated, lipidated and otherwise modified chains arrive
-whole; a non-covalent ligand or an ion that only touches the chain is not stored (a chain with a significant
-protein-ligand contact is a contact unit instead). A chain of a complex is already in that complex's unit and is not
+whole; a non-covalent ligand or ion that touches *only* this chain joins the monomer unit as well
+(`monomer.attach_small`, caps 4 ligands / 8 ions, and the edges are stored), because a zinc finger without its
+zinc or a haem protein without its haem is not the structure that was solved. A chain with a ligand strong enough
+to seed an edge is a contact unit instead; `monomer.attach_small: false` restores the stripped chains of the
+2026-11 release. A chain of a complex is already in that complex's unit and is not
 repeated as a monomer, but a *copy* of its sequence that touches nothing is one (it counts as a monomer of that
 sequence). Monomers dedup like every unit: equal sequences within an entry, including the other assemblies,
 are kept once, and they are numbered after the contact units, so a contact unit keeps its index. Waters are stored
@@ -92,6 +107,27 @@ node type is lost, so the rule stays as it is.
 **Other rules.** First model of each assembly (NMR entries: model 1); altloc: the no-altloc `.` entry, else the first;
 modified residues map to their parent through the CCD canonical one-letter code (unknown -> `X` / `N`); atoms with no
 coordinates are not stored; every bioassembly of an entry is processed, and units repeated across assemblies are kept once.
+
+## Edge definition, 2026-12
+
+The 2026-11 rules dropped whole classes of structure. NA-NA and NA-ligand were not edges, so a ligand bound to
+RNA or DNA without a protein could not form a unit at all (0 of the 944,828 units) and strands met only through
+the >= 4 bp duplex rule; a fixed 5 contacting residues on both sides excluded short peptides (the PDB has 2,575
+protein chains under 5 residues and 17,471 of 5-9, but only 9,385 units hold a chain under 10, 2,009 of them as
+lone monomers); and an ion or ligand bound to a single chain was thrown away with the chain stored stripped.
+
+What changed: NA-NA and NA-ligand are ordinary edges; the residue thresholds are capped by the chains' own
+lengths and backed by a 10 atom-pair floor; the duplex threshold is 3 bp; a ligand or ion that touches only one
+chain is stored with it, monomer units included. Each is a switch (`contact.size_aware`, `monomer.attach_small`,
+`unit.allowed_pairs`, `duplex.min_bp`), so the old definition is still reproducible.
+
+Measured on 3,000 random entries with `scripts/unit/compare_edges.py` (both definitions on the same entries):
+18,243 -> 18,422 units (+1.0%), 728 entries (24%) changed. 673 monomer units gain the ions or ligands they were
+solved with; NA-only units +111 against 6 lost, 56 of them NA+ligand (riboswitches and aptamers: 4gxy, 1s32,
+453d); contact units +610 / -348, most of the losses being smaller units absorbed when a strand or peptide joins.
+Worked examples: 3khc (the 4-nt strand over the flipped-out damaged base joins the protein-DNA unit), 2gdi
+(bare RNA monomer -> RNA + TPP + Mg), 1a07 and 148l (4-residue peptides that were lone monomers now bind their
+receptor), 1aki (no ions, unchanged).
 
 ## Stages
 

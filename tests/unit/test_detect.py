@@ -228,3 +228,66 @@ def test_find_duplex_ignores_stacked_chains():
         find_duplex(xyz, strand, res, names, code, np.ones(len(xyz), bool), min_bp=4)
         == {}
     )
+
+
+def _fat_chain(x0, n=10, y=0.0, z=0.0, per_res=4):
+    """N residues of ``per_res`` atoms each (0.7 A apart in z), 3.8 A apart along x."""
+    xyz = np.array(
+        [[x0 + 3.8 * k, y, z + 0.7 * a] for k in range(n) for a in range(per_res)]
+    )
+    return xyz, np.repeat(np.arange(n), per_res)
+
+
+def _build_fat(chains, kinds):
+    """``chains`` are ``(xyz, res_of_atom)`` pairs: residue ids are made unique per node."""
+    xyz = np.vstack([c[0] for c in chains])
+    node = np.concatenate([np.full(len(c[0]), i) for i, c in enumerate(chains)])
+    res, off = [], 0
+    for c in chains:
+        res.append(c[1] + off)
+        off += int(c[1].max()) + 1
+    return xyz, node, np.concatenate(res), kinds
+
+
+def test_short_peptide_is_an_interface():
+    """A 4-mer peptide cannot have 5 contacting residues: it is judged by its own length."""
+    prot = _fat_chain(0, n=20)
+    pep = _fat_chain(0, n=4, y=4.0)
+    xyz, node, res, kinds = _build_fat([prot, pep], ["protein", "protein"])
+    assert [u.nodes for u in find_units(xyz, node, res, kinds, sizes=[20, 4])] == [
+        [0, 1]
+    ]
+    # without the sizes the old rule drops it
+    assert find_units(xyz, node, res, kinds) == []
+
+
+def test_na_na_contact_is_an_edge():
+    """Two strands in contact are a unit even below the duplex threshold (3KHC's 4-mer)."""
+    a = _fat_chain(0, n=8)
+    b = _fat_chain(0, n=4, y=4.0)
+    xyz, node, res, kinds = _build_fat([a, b], ["na", "na"])
+    assert [u.nodes for u in find_units(xyz, node, res, kinds, sizes=[8, 4])] == [
+        [0, 1]
+    ]
+
+
+def test_ligand_on_rna_is_a_unit_without_a_protein():
+    rna = _fat_chain(0, n=8)
+    lig = (
+        np.array([[3.8, 3.5, 0.0], [5.0, 3.5, 0.6], [6.2, 3.5, 0.0]]),
+        np.zeros(3, int),
+    )
+    xyz, node, res, kinds = _build_fat([rna, lig], ["na", "ligand"])
+    assert [u.nodes for u in find_units(xyz, node, res, kinds, sizes=[8, 1])] == [
+        [0, 1]
+    ]
+
+
+def test_min_atom_pairs_rejects_a_thin_brush():
+    """Two chains that only graze each other (few atom pairs) are not an interface."""
+    a = _fat_chain(0, n=20)
+    b = _fat_chain(0, n=20, y=4.9, z=2.0)
+    xyz, node, res, kinds = _build_fat([a, b], ["protein", "protein"])
+    strict = ContactCfg(min_atom_pairs=10_000)
+    assert find_units(xyz, node, res, kinds, ccfg=strict, sizes=[20, 20]) == []
+    assert find_units(xyz, node, res, kinds, sizes=[20, 20])
