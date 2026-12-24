@@ -139,6 +139,20 @@ monomers that followed from them; 233 entries change.
 Monomer units are read off the unit list *before* the copies go, or a chain whose copy carried the unit would
 look like a chain in no unit at all; that alone accounted for most of the 2.1%.
 
+## Knowing what is equal: `graph_key`, 2026-12
+
+Dropping a copy is one answer, carrying the fact that two units are the same complex is the other, and the
+second is what a sampler needs. Every record now stores `meta.graph_key`: the identity of its contact graph.
+Nodes are labelled (sequence hash, CCD id), edges join them, a Weisfeiler-Lehman refinement folds the
+neighbourhood of each node into its label, and the sorted result is hashed. Equal keys mean the same complex,
+however its chains were named and whichever copy it was built from; contact sizes play no part. The manifest
+carries `graph_key` and the node index pairs (`node_edges`) it was built from.
+
+`manifest_full.tsv` adds `graph_key40`: the same graph with every protein node relabelled by its 40% cluster,
+so units of *different* entries that hold the same complex share it. `cluster_key40` is the set of clusters in
+a unit and says nothing about how they meet; `graph_key40` is the graph. Group by it to weigh the DB down to
+one of each complex without deleting anything, and to see the redundancy no single entry shows.
+
 ## Edge definition, 2026-12
 
 The 2026-11 rules dropped whole classes of structure. NA-NA and NA-ligand were not edges, so a ligand bound to

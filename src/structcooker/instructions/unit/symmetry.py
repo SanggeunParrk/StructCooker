@@ -255,5 +255,5 @@ class CopySieve:
         frames: dict[str, tuple[int, np.ndarray]],
         node_keys: list[str],
     ) -> list[Unit]:
-        """The units that are not copies of one already seen, in order."""
+        """Return the units that are not copies of one already seen, in order."""
         return [u for u in units if self.keep(u, inst, frames, node_keys)]

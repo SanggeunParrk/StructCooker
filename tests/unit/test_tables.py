@@ -41,6 +41,7 @@ def row(uid, pdb, seqs=(), ligands=(), date="2020-01-01", res="2.0", **kw):
         "n_bridging_water": "0",
         "node_kinds": "|".join(kinds),
         "node_hashes": "|".join([_h(s) for s in seqs] + [""] * len(ligands)),
+        "node_edges": "",
         "node_ccd": "|".join([""] * len(seqs) + list(ligands)),
         **kw,
     }

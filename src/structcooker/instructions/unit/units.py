@@ -144,7 +144,7 @@ def entry_units(
                     asm, fields, u, duplex, meta, asm.stats["ab_class"], idx
                 )
             }
-            idx += 1
+            idx += 1  # noqa: SIM113  (only the units that are kept are numbered)
     return out
 
 
