@@ -188,6 +188,7 @@ def test_manifest_row_min_dist_is_blank_without_edges():
             "hash": [],
             "ab_class": [],
             "auth_asym_id": [],
+            "chain_id": [],
         },
         "atoms": {"xyz": np.zeros((0, 3)), "contact": np.zeros(0, bool)},
         "residues": {"chem_comp_id": [], "interface": np.zeros(0, bool)},

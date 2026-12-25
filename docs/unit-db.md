@@ -191,6 +191,9 @@ $BIOMOL_ROOT/lmdb/unit/pdb/
   unit_pdb.lmdb             the units (a merged LMDB below 5M records, else a shard collection); the earlier build had 850,925
   unit_pdb.lmdb.index.tsv / .meta.json   written by the engine; what release-docs lists
   manifest.tsv / manifest_full.tsv   one row per unit; _full adds seq_ids and 40% clusters
+                                     node_chains is auth_asym_id; node_chain_ids is the chain
+                                     instance (<asym>_<operator>), the only column that names
+                                     a node (2026-12-25: added to the released manifests too)
   split.tsv, split_summary.md    date split with leakage flags
   report.md                      counts and distributions
 $BIOMOL_ROOT/materials/intermediate/unit/antibody_cache.tsv   ANARCI type of every PDB protein sequence
@@ -216,7 +219,9 @@ rec["meta"], rec["nodes"], rec["atoms"], rec["residues"], rec["edges"], rec["dup
 Schema (v1; the docstring of `record.py` is authoritative):
 
 - `meta`: pdb_id, assembly_id, model_id, alt_id, unit_id, resolution, release_date, deposition_date, signature, truncated, n_seed_edges
-- `nodes` (per node): kind, key, hash, chain_id (asym_oper), auth_asym_id, entity_id, ab_class
+- `nodes` (per node): kind, key, hash, chain_id (asym_oper), auth_asym_id, entity_id, ab_class.
+  `chain_id` is what names a node: operator copies of one asym share an `auth_asym_id`, and a
+  ligand carries the `auth_asym_id` of the chain it sits on (`100d`: asym `C` is auth chain `A`).
 - `atoms`: xyz (original PDB frame), element, atom_name, node, res, b_factor, occupancy, contact
 - `residues`: chem_comp_id, parent, cif_idx (position in the node's sequence), auth_idx (author number, may be `95.A`), node, interface
 - `edges`: a, b, n_atom_pairs, n_res_a, n_res_b, min_dist, center, res_pair_ptr / res_pairs

@@ -306,4 +306,8 @@ def manifest_row(rec: dict) -> dict:
             for k, kd in zip(nodes["key"], kinds, strict=True)
         ),
         "node_chains": "|".join(nodes["auth_asym_id"]),
+        # the chain instance, ``<asym>_<operator>``. auth_asym_id alone does not name a node:
+        # two operator copies of one asym share it, and a ligand carries the auth name of the
+        # chain it sits on, so the nodes of a unit are told apart only here.
+        "node_chain_ids": "|".join(nodes["chain_id"]),
     }
