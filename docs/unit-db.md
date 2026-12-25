@@ -7,10 +7,12 @@ protein + ligand + ions, ...) or a **monomer unit**: a polymer chain that touche
 cut into units once; which units a model sees (monomers only, complexes only, a class of chains) is a
 filter on the manifest, not another DB. Voxelisation or cropping is left to the consumer.
 
-> **State.** The edge definition changed on 2026-12-24 (*Edge definition, 2026-12* below) and `lmdb/unit/pdb`
-> has **not** been rebuilt with it: the tree on BioAI (944,828 units, built 2026-11-10, patched 11-11) is still the
-> 2026-11 definition, and the counts in this file that name a number describe that build. The older
-> `lmdb/interface/pdb` on cssb is older still (contact units only, no monomers).
+> **State.** Rebuilt on 2026-12-25 with the 2026-12 edge definition and the operator test for copies:
+> `$BIOMOL_ROOT/lmdb/unit/pdb` on BioAI holds **1,442,954 units** of 248,000 entries (211.9 GB), keyed
+> `<pdb>_<assembly>_<model>_<group>_<copy>`. The build of 2026-11-10 is beside it as `pdb.2026-11`
+> (944,828 units, the old key and no stored copies); every count in this file that names a number and
+> is not marked otherwise describes the new build. The older `lmdb/interface/pdb` on cssb is older
+> still (contact units only, no monomers).
 
 Code: `src/structcooker/instructions/unit/` · thresholds: `src/structcooker/instructions/unit/params/` ·
 stages: `db_configs/unit/` (set manifest `db_configs/MANIFEST_unit.yaml`, part of `MANIFEST_all.yaml`) ·
@@ -238,7 +240,11 @@ Date based, as in AF3, and per PDB entry (every unit of an entry lands in the sa
 | test | after 2023-01-12, resolution <= 4.5 A | 262,935 | 47,011 |
 | none | no release date, no resolution (NMR), or above the cut | 42,594 | |
 
-Counts of the build of 2026-11-10 as patched on 2026-11-11 (944,828 units, monomers included). `none` is purely the resolution rule: no_resolution 16,399,
+Counts of the build of 2026-12-25 (1,442,954 units, monomers and copies included): train 839,874 units
+of 167,328 entries, valid 134,282 of 16,432, test 409,018 of 47,011, none 59,780. Of the 1,442,954 units,
+935,716 are the first of their group and 507,238 are further copies; 231,997 groups hold more than one
+(the largest, `9i00` group 2, holds 145). The paragraph below is the build of 2026-11-10 as patched on
+2026-11-11 (944,828 units, monomers included). `none` is purely the resolution rule: no_resolution 16,399,
 resolution > 4.5 A 18,408, resolution > 9 A 7,787, and no unit lacks a release date. It grew from 27,595 (the build without monomers,
 which had `none` as well) because 14,992 of the new monomers fall under the rule, 11,893 of them NMR chains without a resolution; they
 are kept in the DB with split `none`, and a consumer that wants them (monomer training) selects `split in (train, none)` itself.
@@ -250,6 +256,9 @@ does not occur in train), `ligands_seen_in_train`. Of the valid units, 9,559 hav
 ## Reproduce
 
 ```bash
+# On BioAI: the cpu partition refuses --mem and hands out DefMemPerCPU a core, and a cpu-only job gets
+# at most 104 of a node's cores. The build of 2026-12-25 ran with
+#   DATACOOKER_PARTITION=cpu DATACOOKER_QOS=long DATACOOKER_MEM_PER_CPU_MB=4320 DATACOOKER_MAX_CPUS=104
 structcooker build unit/antibody_cache    # once: ANARCI over every unique protein sequence
 structcooker build unit/unit_pdb     # the units: rebuild of cif_pdb, sized by the engine from the entry sizes
 structcooker build unit/manifest          # manifest.tsv
