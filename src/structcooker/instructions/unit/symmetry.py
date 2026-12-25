@@ -67,35 +67,56 @@ def _rigid(p: np.ndarray, q: np.ndarray) -> np.ndarray | None:
     return out
 
 
+def _blocks(owner: np.ndarray, n_owners: int) -> tuple[np.ndarray, np.ndarray]:
+    """One sort instead of ``n_owners`` scans: the items of each owner, as slices of an order."""
+    order = np.argsort(owner, kind="stable")
+    bounds = np.searchsorted(owner[order], np.arange(n_owners + 1))
+    return order, bounds
+
+
 def instance_atoms(cm: CIFMol) -> dict[str, dict[str, np.ndarray]]:
     """``asym -> operator -> atom indices`` of one assembly, in the stored atom order."""
-    out: dict[str, dict[str, np.ndarray]] = {}
     ids = cm.chains.chain_id.value
+    chain_of_atom = cm.index_table.atoms_to_chains(np.arange(len(cm.atoms.xyz.value)))
+    order, bounds = _blocks(chain_of_atom, len(ids))
+    out: dict[str, dict[str, np.ndarray]] = {}
     for c in range(len(ids)):
         asym, oper = split_chain_id(ids[c])
-        out.setdefault(asym, {})[oper] = cm.index_table.chains_to_atoms(np.array([c]))
+        out.setdefault(asym, {})[oper] = np.sort(order[bounds[c] : bounds[c + 1]])
     return out
 
 
-def operator_frames(
-    cms: list[CIFMol],
-) -> dict[str, tuple[int, np.ndarray]]:
-    """``operator -> (component, 4x4)`` for one entry, each matrix conjugated by its root.
+class OperatorTable:
+    """The operators of one entry, measured from its assemblies one at a time.
 
-    Two instances of one asym give the rigid motion between their operators; the motions
-    are propagated from the first operator of each connected component.
+    ``add`` takes one assembly, so an entry's assemblies never have to be in memory together --
+    the largest of the PDB is 1.3 GB. Only the motions a spanning forest needs are measured: the
+    rest follow from them, and an assembly built from hundreds of operators would otherwise pay
+    for every pair of them.
     """
-    pairs: dict[tuple[str, str], np.ndarray] = {}
-    opers: set[str] = set()
-    for cm in cms:
+
+    def __init__(self) -> None:
+        self.rel: dict[tuple[str, str], np.ndarray] = {}  # X_b = rel[a, b] X_a
+        self.parent: dict[str, str] = {}
+        self.opers: set[str] = set()
+
+    def _find(self, x: str) -> str:
+        self.parent.setdefault(x, x)
+        while self.parent[x] != x:
+            self.parent[x] = self.parent[self.parent[x]]
+            x = self.parent[x]
+        return x
+
+    def add(self, cm: CIFMol) -> None:
+        """Measure what this assembly says about the operators it names."""
         xyz = cm.atoms.xyz.value
         for inst in instance_atoms(cm).values():
             ops = sorted(inst)
-            opers.update(ops)
+            self.opers.update(ops)
             for i, a in enumerate(ops):
                 for b in ops[i + 1 :]:
-                    if (a, b) in pairs:
-                        continue
+                    if self._find(a) == self._find(b):
+                        continue  # already related, through this asym or another
                     pa, pb = xyz[inst[a]], xyz[inst[b]]
                     if len(pa) != len(pb):
                         continue
@@ -103,52 +124,81 @@ def operator_frames(
                     sel = np.flatnonzero(ok)[:MAX_ATOMS]
                     m = _rigid(pa[sel], pb[sel])
                     if m is not None:
-                        pairs[(a, b)] = m  # X_b = m X_a, so m = M_b M_a^-1
-    frames: dict[str, tuple[int, np.ndarray]] = {}
-    adj: dict[str, list[tuple[str, np.ndarray]]] = {o: [] for o in opers}
-    for (a, b), m in pairs.items():
-        adj[a].append((b, m))
-        adj[b].append((a, np.linalg.inv(m)))
-    for comp, root in enumerate(sorted(opers)):
-        if root in frames:
-            continue
-        frames[root] = (comp, np.eye(4))
-        stack = [root]
-        while stack:
-            cur = stack.pop()
-            for nxt, m in adj[cur]:
-                if nxt not in frames:
-                    frames[nxt] = (comp, m @ frames[cur][1])
-                    stack.append(nxt)
-    return frames
+                        self.rel[(a, b)] = m  # X_b = M_b M_a^-1 X_a
+                        self.parent[self._find(a)] = self._find(b)
+
+    def frames(self) -> dict[str, tuple[int, np.ndarray]]:
+        """``operator -> (component, 4x4)``, each matrix conjugated by the root of its component."""
+        adj: dict[str, list[tuple[str, np.ndarray]]] = {o: [] for o in self.opers}
+        for (a, b), m in self.rel.items():
+            adj[a].append((b, m))
+            adj[b].append((a, np.linalg.inv(m)))
+        out: dict[str, tuple[int, np.ndarray]] = {}
+        for comp, root in enumerate(sorted(self.opers)):
+            if root in out:
+                continue
+            out[root] = (comp, np.eye(4))
+            stack = [root]
+            while stack:
+                cur = stack.pop()
+                for nxt, m in adj[cur]:
+                    if nxt not in out:
+                        out[nxt] = (comp, m @ out[cur][1])
+                        stack.append(nxt)
+        return out
+
+
+def operator_frames(cms: list[CIFMol]) -> dict[str, tuple[int, np.ndarray]]:
+    """``operator -> (component, 4x4)`` for one entry, from assemblies already in memory."""
+    table = OperatorTable()
+    for cm in cms:
+        table.add(cm)
+    return table.frames()
 
 
 def node_instances(asm: Assembly, cm: CIFMol) -> list[tuple[Any, str]]:
     """Per node, ``(part, operator)``: what the node is inside its asym, and which copy it is.
 
-    ``part`` is built from the asym ids and the residue positions inside them, so the copies
-    of one node under different operators share it.
+    ``part`` is the asym ids and the residue positions inside them, so the copies of one node
+    under different operators share it. Everything is done on arrays: an entry with thousands of
+    chains and millions of atoms must not pay a pass over the atoms for each of them.
     """
     ix = cm.index_table
     ids = cm.chains.chain_id.value
-    first_res = {
-        c: int(ix.chains_to_residues(np.array([c]))[0]) for c in range(len(ids))
-    }
-    chain_of_atom = ix.atoms_to_chains(np.arange(len(cm.atoms.xyz.value)))
-    res_of_atom = ix.atoms_to_residues(np.arange(len(cm.atoms.xyz.value)))
+    n_chain = len(ids)
+    n_atom = len(cm.atoms.xyz.value)
+    n_res = len(cm.residues.chem_comp_id.value)
+    asyms, opers = (
+        zip(*(split_chain_id(c) for c in ids), strict=True) if n_chain else ((), ())
+    )
+    asym_id = {a: i for i, a in enumerate(dict.fromkeys(asyms))}
+    asym_of_chain = np.array([asym_id[a] for a in asyms], dtype=np.int64)
+
+    chain_of_res = ix.residues_to_chains(np.arange(n_res))
+    first_res = np.full(n_chain, n_res, dtype=np.int64)
+    np.minimum.at(first_res, chain_of_res, np.arange(n_res))
+
+    chain_of_atom = ix.atoms_to_chains(np.arange(n_atom))
+    res_of_atom = ix.atoms_to_residues(np.arange(n_atom))
+    # one integer per atom: which asym it is in, and where in that chain its residue sits
+    chain = chain_of_atom[asm.atom_ids]
+    code = asym_of_chain[chain] * (n_res + 1) + (
+        res_of_atom[asm.atom_ids] - first_res[chain]
+    )
+
+    order, bounds = _blocks(asm.node_idx, len(asm.kinds))
+    names = list(asym_id)
     out: list[tuple[Any, str]] = []
     for n in range(len(asm.kinds)):
-        atoms = asm.atom_ids[asm.node_idx == n]
-        chains = chain_of_atom[atoms]
-        parts = {
-            (
-                split_chain_id(ids[int(c)])[0],
-                int(res_of_atom[a]) - first_res[int(c)],
+        sel = order[bounds[n] : bounds[n + 1]]
+        uniq = np.unique(code[sel])
+        part = tuple(
+            sorted(
+                (names[int(u) // (n_res + 1)], int(u) % (n_res + 1))
+                for u in uniq.tolist()
             )
-            for a, c in zip(atoms.tolist(), chains.tolist(), strict=True)
-        }
-        oper = split_chain_id(ids[int(chains[0])])[1] if len(chains) else ""
-        out.append((tuple(sorted(parts)), oper))
+        )  # by asym name: the assemblies of an entry must agree on the order
+        out.append((part, opers[int(chain[sel[0]])] if len(sel) else ""))
     return out
 
 

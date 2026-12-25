@@ -25,11 +25,12 @@ from typing import TYPE_CHECKING, Any, cast
 import numpy as np
 
 from structcooker.instructions.mols import CIFMol
+from structcooker.instructions.unit.adapt import NA_TYPES
 from structcooker.instructions.unit.antibody import AntibodyClassifier
 from structcooker.instructions.unit.config import Config, load_config
 from structcooker.instructions.unit.pipeline import extract_units
 from structcooker.instructions.unit.record import asm_fields, unit_to_record
-from structcooker.instructions.unit.symmetry import CopyIndex, operator_frames
+from structcooker.instructions.unit.symmetry import CopyIndex, OperatorTable
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -96,6 +97,18 @@ def _resolution(metadata: dict[str, Any]) -> float | None:
     return float(res)
 
 
+def _polymer_chains(cm: CIFMol) -> int:
+    """Polymer chains of one assembly, read off its chain table.
+
+    The same number as the protein and NA nodes of ``adapt.build_assembly``, where a polymer chain
+    is always a node of its own. Asking it before the units are extracted is what keeps the largest
+    entries of the PDB -- a 1.3 GB virus whose assemblies are all over the cap -- from being
+    extracted in full and then thrown away.
+    """
+    types = cm.chains.entity_type.value
+    return sum(str(t).startswith("polypeptide") or str(t) in NA_TYPES for t in types)
+
+
 def entry_units(
     entry: dict[str, Any],
     cfg: Config,
@@ -119,23 +132,34 @@ def entry_units(
         "deposition_date": md.get("deposition_date"),
     }
     keys = select_assembly_keys(entry["assembly_dict"])
-    cms = {}
-    for ck in keys:
+
+    def assembly(ck: str) -> CIFMol:
         aid, mid, alt = ck.split("_")
         item = dict(entry["assembly_dict"][ck])
         item["metadata"] = {**md, "assembly_id": aid, "model_id": mid, "alt_id": alt}
-        cms[ck] = CIFMol.from_dict(cast("BioMolDict", item))
-    # one operator table for the whole entry, so a copy is caught across its assemblies too
-    frames = operator_frames(list(cms.values()))
+        return CIFMol.from_dict(cast("BioMolDict", item))
+
+    # One operator table for the whole entry, so a copy is caught across its assemblies too.
+    # Built in a pass of its own, one assembly at a time: the largest entry of the PDB is 1.3 GB
+    # and holding its assemblies together costs hundreds of gigabytes.
+    table = OperatorTable()
+    kept = []
+    for ck in keys:
+        cm = assembly(ck)
+        if _polymer_chains(cm) <= cfg.unit.max_polymer_chains_in_assembly:
+            kept.append(ck)
+            table.add(cm)
+        del cm
+    keys = kept
+    frames = table.frames()
     index = CopyIndex(cfg.unit.weight_bucket)
     out: dict[str, dict[str, UnitInput]] = {}
     for ck in keys:
         aid, mid, alt = ck.split("_")
-        cm = cms[ck]
+        cm = assembly(ck)
         index.new_assembly()
         asm, units, duplex = extract_units(cm, cfg, ab_lookup, frames, index)
-        n_polymer = sum(k in ("protein", "na") for k in asm.kinds)
-        if n_polymer > cfg.unit.max_polymer_chains_in_assembly or not units:
+        if not units:
             continue
         fields = asm_fields(cm, asm)
         for u, num in zip(units, asm.stats["numbers"], strict=True):
