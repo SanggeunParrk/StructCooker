@@ -99,6 +99,9 @@ class OperatorTable:
         self.rel: dict[tuple[str, str], np.ndarray] = {}  # X_b = rel[a, b] X_a
         self.parent: dict[str, str] = {}
         self.opers: set[str] = set()
+        # one instance of each asym, kept across assemblies: an operator that appears in no
+        # assembly beside another one is related to the rest only through it
+        self.ref: dict[str, tuple[str, int, np.ndarray, np.ndarray]] = {}
 
     def _find(self, x: str) -> str:
         self.parent.setdefault(x, x)
@@ -108,24 +111,49 @@ class OperatorTable:
         return x
 
     def add(self, cm: CIFMol) -> None:
-        """Measure what this assembly says about the operators it names."""
+        """Measure what this assembly says about the operators it names.
+
+        An assembly that names one operator alone (a whole point group written as a single
+        operator, ``A_P``) relates it to nothing by itself. ``ref`` keeps one instance of each
+        asym from the assemblies already seen, so such an operator is still measured against
+        the others -- at most ``MAX_ATOMS`` coordinates per asym, whatever the entry's size.
+        """
         xyz = cm.atoms.xyz.value
-        for inst in instance_atoms(cm).values():
+        for asym, inst in instance_atoms(cm).items():
             ops = sorted(inst)
             self.opers.update(ops)
-            for i, a in enumerate(ops):
-                for b in ops[i + 1 :]:
-                    if self._find(a) == self._find(b):
-                        continue  # already related, through this asym or another
+            pairs = [(a, b) for i, a in enumerate(ops) for b in ops[i + 1 :]]
+            prev = self.ref.get(asym)
+            if prev is not None:
+                pairs = [(prev[0], b) for b in ops] + pairs
+            for a, b in pairs:
+                if self._find(a) == self._find(b):
+                    continue  # already related, through this asym or another
+                if prev is not None and a == prev[0] and a not in inst:
+                    _, n_ref, pos, pa = prev  # the kept instance of an earlier assembly
+                    qb = xyz[inst[b]]
+                    if len(qb) != n_ref:  # a different atom set: positions do not correspond
+                        continue
+                    pb = qb[pos]
+                    ok = np.isfinite(pb).all(axis=1)
+                    m = _rigid(pa[ok], pb[ok])
+                else:
                     pa, pb = xyz[inst[a]], xyz[inst[b]]
                     if len(pa) != len(pb):
                         continue
                     ok = np.isfinite(pa).all(axis=1) & np.isfinite(pb).all(axis=1)
                     sel = np.flatnonzero(ok)[:MAX_ATOMS]
-                    m = _rigid(pa[sel], pb[sel])
-                    if m is not None:
-                        self.rel[(a, b)] = m  # X_b = M_b M_a^-1 X_a
-                        self.parent[self._find(a)] = self._find(b)
+                    pa, pb = pa[sel], pb[sel]
+                    m = _rigid(pa, pb)
+                if m is not None:
+                    self.rel[(a, b)] = m  # X_b = M_b M_a^-1 X_a
+                    self.parent[self._find(a)] = self._find(b)
+            if prev is None and ops:
+                a = ops[0]
+                q = xyz[inst[a]]
+                pos = np.flatnonzero(np.isfinite(q).all(axis=1))[:MAX_ATOMS]
+                if len(pos):
+                    self.ref[asym] = (a, len(q), pos, q[pos])
 
     def frames(self) -> dict[str, tuple[int, np.ndarray]]:
         """``operator -> (component, 4x4)``, each matrix conjugated by the root of its component."""
