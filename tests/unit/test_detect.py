@@ -5,7 +5,7 @@ from structcooker.instructions.unit.detect import (
     Edge,
     Unit,
     UnitCfg,
-    _cover_first,
+    cover_first,
     dedup,
     find_units,
     inter_node_pairs,
@@ -312,7 +312,7 @@ def test_the_unit_cap_keeps_an_interface_no_heavier_unit_covers():
         _unit([0, 2], 15),  # covers nothing new
         _unit([3, 4], 5),  # the only unit over 3-4
     ]
-    kept = _cover_first(units, sig, 3)
+    kept = [units[i] for i in cover_first(units, sig, 3)]
     held = {(a, b) for u in kept for a in u.nodes for b in u.nodes if a < b}
     assert set(sig) <= held
     assert [u.nodes for u in kept] == [[0, 1, 2], [0, 1], [3, 4]]
@@ -321,15 +321,11 @@ def test_the_unit_cap_keeps_an_interface_no_heavier_unit_covers():
 def test_the_unit_cap_still_fills_the_budget_by_weight():
     sig = {(0, 1): None}
     units = [_unit([0, 1, 2], 30), _unit([0, 1], 20), _unit([0, 1], 10)]
-    assert len(_cover_first(units, sig, 2)) == 2
+    assert len(cover_first(units, sig, 2)) == 2
 
 
-def test_the_unit_cap_reports_how_many_units_it_found():
-    chains = [_chain(0, y=4.0 * k) for k in range(5)]
-    xyz, node, res, kinds = _build(chains, ["protein"] * 5)
-    stats: dict = {}
-    units = find_units(
-        xyz, node, res, kinds, ucfg=UnitCfg(max_units=2), stats=stats, sizes=[10] * 5
-    )
-    assert len(units) == 2
-    assert stats["units_found"] > 2
+def test_the_unit_cap_returns_indices_in_the_order_it_was_given():
+    sig = {(0, 1): None, (2, 3): None}
+    units = [_unit([0, 1], 30), _unit([2, 3], 20), _unit([0, 1], 10)]
+    assert cover_first(units, sig, 2) == [0, 1]
+    assert cover_first(units, sig, 5) == [0, 1, 2]

@@ -10,6 +10,7 @@ from structcooker.instructions.unit.adapt import Assembly, build_assembly
 from structcooker.instructions.unit.config import Config
 from structcooker.instructions.unit.detect import (
     Unit,
+    cover_first,
     drop_ion_subsets,
     find_units,
     monomer_units,
@@ -99,9 +100,7 @@ def extract_units(
         duplex=duplex,
         sizes=sizes,
         sig=sig,
-        stats=asm.stats,
     )
-    asm.stats["units_cut"] = asm.stats.pop("units_found", len(units)) - len(units)
     inst = node_instances(asm, cm)
     if frames is None:
         frames = operator_frames([cm])
@@ -121,21 +120,35 @@ def extract_units(
         if cfg.monomer_enabled
         else []
     )
-    # significant edges that no unit of the assembly holds: what the caps cost it. Counted
-    # before the copies go, since a dropped copy's edge lives on in the copy that stays.
+    # interfaces (polymer-polymer significant edges) that no unit of the assembly holds: what the
+    # caps cost it. Counted before the copies go, since a dropped copy's edge lives on in the copy
+    # that stays. Only polymer pairs: an ion touching a single chain is a significant edge that
+    # seeds nothing by design, and counting those would drown the signal.
     held = {
         (a, b)
         for u in units + mono
         for i, a in enumerate(u.nodes)
         for b in u.nodes[i + 1 :]
     }
-    asm.stats["edges_lost"] = sum(1 for e in sig if e not in held)
+    poly = {"protein", "na"}
+    asm.stats["edges_lost"] = sum(
+        1
+        for a, b in sig
+        if (a, b) not in held and asm.kinds[a] in poly and asm.kinds[b] in poly
+    )
     if index is None:
         index = CopyIndex(cfg.unit.weight_bucket)
     units, numbers = index.number(units, inst, frames, asm.keys)
     more, more_numbers = index.number(mono, inst, frames, asm.keys)
     units += more
     numbers += more_numbers
+    # The assembly's unit cap applies to what is stored, so the symmetry copies of one complex do
+    # not spend the budget: a 1,680-chain assembly makes 6,100 units and keeps 14 of them. Cutting
+    # before the copies went threw away units no other unit covered while keeping their duplicates.
+    keep = cover_first(units, sig, cfg.unit.max_units)
+    asm.stats["units_cut"] = len(units) - len(keep)
+    units = [units[i] for i in keep]
+    numbers = [numbers[i] for i in keep]
     asm.stats["ab_class"] = ab
     asm.stats["instances"] = inst
     asm.stats["numbers"] = numbers

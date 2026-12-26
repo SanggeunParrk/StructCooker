@@ -333,7 +333,6 @@ def find_units(
     duplex: dict[tuple[int, int], int] | None = None,
     sizes: np.ndarray | list[int] | None = None,
     sig: dict[tuple[int, int], Edge] | None = None,
-    stats: dict | None = None,
 ) -> list[Unit]:
     """One unit per significant edge (merged by node set); see the module docstring.
 
@@ -348,8 +347,6 @@ def find_units(
     abc: list[str | None] = ab_class or [None] * len(kinds)
     duplex = duplex or {}
     if sum(k in ("protein", "na") for k in kinds) > ucfg.max_polymer_chains_in_assembly:
-        if stats is not None:
-            stats["units_found"] = 0
         return []
     if sig is None:
         sig = significant_edges(
@@ -463,38 +460,37 @@ def find_units(
     for gk in list(by_nodes):
         if bundle_only[gk] and any(sets[gk] < sets[o] for o in by_nodes if o != gk):
             del by_nodes[gk]
-    units = sorted(by_nodes.values(), key=lambda u: (-u.weight, u.nodes))
-    if stats is not None:
-        stats["units_found"] = len(units)
-    if len(units) > ucfg.max_units:
-        units = _cover_first(units, sig, ucfg.max_units)
-    return units
+    return sorted(by_nodes.values(), key=lambda u: (-u.weight, u.nodes))
 
 
-def _cover_first(units: list[Unit], sig: dict, max_units: int) -> list[Unit]:
-    """Cut ``units`` down to ``max_units``, spending the budget on distinct interfaces first.
+def cover_first(units: list[Unit], sig: dict, max_units: int) -> list[int]:
+    """Pick at most ``max_units`` of ``units``, spending the budget on distinct interfaces first.
 
     Cutting the weight-ordered list outright drops whatever the units past the cap were the only
     ones to hold, and a large assembly loses interfaces with nothing in the record to say so. So
-    walk the same order but keep a unit the moment it carries a significant edge no kept unit
-    has; what is left over fills the rest of the budget, heaviest first. The order of the result
-    is the order of the input, so the cut does not renumber the units it keeps.
+    walk heaviest first and keep a unit the moment it carries a significant edge no kept unit
+    has; what is left over fills the rest of the budget, heaviest first. Returns indices into
+    ``units``, in the order they were given, so the cut does not reorder what it keeps.
     """
+    if len(units) <= max_units:
+        return list(range(len(units)))
+    order = sorted(range(len(units)), key=lambda i: (-units[i].weight, units[i].nodes))
     covered: set[tuple[int, int]] = set()
-    first: list[Unit] = []
-    rest: list[Unit] = []
-    for u in units:
+    first: list[int] = []
+    rest: list[int] = []
+    for i in order:
+        u = units[i]
         e = {
             (a, b)
-            for i, a in enumerate(u.nodes)
-            for b in u.nodes[i + 1 :]
+            for j, a in enumerate(u.nodes)
+            for b in u.nodes[j + 1 :]
             if (a, b) in sig
         }
-        (first if e - covered else rest).append(u)
+        (first if e - covered else rest).append(i)
         covered |= e
     out = first[:max_units]
     out += rest[: max_units - len(out)]
-    return sorted(out, key=lambda u: (-u.weight, u.nodes))
+    return sorted(out)
 
 
 def select_waters(
