@@ -2,10 +2,13 @@ import numpy as np
 
 from structcooker.instructions.unit.detect import (
     ContactCfg,
+    Edge,
+    Unit,
     UnitCfg,
     dedup,
     find_units,
     inter_node_pairs,
+    _cover_first,
     select_waters,
 )
 from structcooker.instructions.unit.ligands import is_binding_ligand, load_excluded
@@ -291,3 +294,42 @@ def test_min_atom_pairs_rejects_a_thin_brush():
     strict = ContactCfg(min_atom_pairs=10_000)
     assert find_units(xyz, node, res, kinds, ccfg=strict, sizes=[20, 20]) == []
     assert find_units(xyz, node, res, kinds, sizes=[20, 20])
+
+
+def _unit(nodes, weight):
+    """A unit over ``nodes`` whose single edge carries ``weight`` residue pairs."""
+    rp = np.stack([np.arange(weight)] * 2, axis=1)
+    e = Edge(nodes[0], nodes[1], weight, rp, np.arange(weight), np.arange(weight), 3.0)
+    return Unit(list(nodes), [e])
+
+
+def test_the_unit_cap_keeps_an_interface_no_heavier_unit_covers():
+    # three heavy units over the same two interfaces, then the only unit holding 3-4
+    sig = {(0, 1): None, (0, 2): None, (3, 4): None}
+    units = [
+        _unit([0, 1, 2], 30),  # covers 0-1 and 0-2
+        _unit([0, 1], 20),  # covers nothing new
+        _unit([0, 2], 15),  # covers nothing new
+        _unit([3, 4], 5),  # the only unit over 3-4
+    ]
+    kept = _cover_first(units, sig, 3)
+    held = {(a, b) for u in kept for a in u.nodes for b in u.nodes if a < b}
+    assert set(sig) <= held
+    assert [u.nodes for u in kept] == [[0, 1, 2], [0, 1], [3, 4]]
+
+
+def test_the_unit_cap_still_fills_the_budget_by_weight():
+    sig = {(0, 1): None}
+    units = [_unit([0, 1, 2], 30), _unit([0, 1], 20), _unit([0, 1], 10)]
+    assert len(_cover_first(units, sig, 2)) == 2
+
+
+def test_the_unit_cap_reports_how_many_units_it_found():
+    chains = [_chain(0, y=4.0 * k) for k in range(5)]
+    xyz, node, res, kinds = _build(chains, ["protein"] * 5)
+    stats: dict = {}
+    units = find_units(
+        xyz, node, res, kinds, ucfg=UnitCfg(max_units=2), stats=stats, sizes=[10] * 5
+    )
+    assert len(units) == 2
+    assert stats["units_found"] > 2

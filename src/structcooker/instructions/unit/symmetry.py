@@ -132,7 +132,9 @@ class OperatorTable:
                 if prev is not None and a == prev[0] and a not in inst:
                     _, n_ref, pos, pa = prev  # the kept instance of an earlier assembly
                     qb = xyz[inst[b]]
-                    if len(qb) != n_ref:  # a different atom set: positions do not correspond
+                    if (
+                        len(qb) != n_ref
+                    ):  # a different atom set: positions do not correspond
                         continue
                     pb = qb[pos]
                     ok = np.isfinite(pb).all(axis=1)

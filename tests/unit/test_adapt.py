@@ -205,3 +205,19 @@ def test_entry_with_only_excluded_ligands_has_no_nodes():
     asm = build_assembly(make_mol([_lig("E", "HEM_X")]), EXCLUDED)
     assert asm.kinds == []
     assert len(asm.xyz) == 0
+
+
+def test_a_chain_the_expansion_placed_twice_is_one_node():
+    # two instances of one chain on the same coordinates: an assembly operator landed twice
+    mol = make_mol([protein_chain("A", 6), protein_chain("B", 6)])
+    asm = build_assembly(mol, EXCLUDED, min_heavy=6)
+    assert asm.kinds == ["protein"]
+    assert asm.stats["n_coincident"] == 1
+    assert len(asm.xyz) == 6 * 5
+
+
+def test_two_copies_of_one_chain_apart_are_two_nodes():
+    mol = make_mol([protein_chain("A", 6), protein_chain("B", 6, z=30.0)])
+    asm = build_assembly(mol, EXCLUDED, min_heavy=6)
+    assert asm.kinds == ["protein", "protein"]
+    assert asm.stats["n_coincident"] == 0

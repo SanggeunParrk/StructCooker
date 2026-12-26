@@ -333,6 +333,7 @@ def find_units(
     duplex: dict[tuple[int, int], int] | None = None,
     sizes: np.ndarray | list[int] | None = None,
     sig: dict[tuple[int, int], Edge] | None = None,
+    stats: dict | None = None,
 ) -> list[Unit]:
     """One unit per significant edge (merged by node set); see the module docstring.
 
@@ -461,7 +462,37 @@ def find_units(
         if bundle_only[gk] and any(sets[gk] < sets[o] for o in by_nodes if o != gk):
             del by_nodes[gk]
     units = sorted(by_nodes.values(), key=lambda u: (-u.weight, u.nodes))
-    return units[: ucfg.max_units]
+    if stats is not None:
+        stats["units_found"] = len(units)
+    if len(units) > ucfg.max_units:
+        units = _cover_first(units, sig, ucfg.max_units)
+    return units
+
+
+def _cover_first(units: list[Unit], sig: dict, max_units: int) -> list[Unit]:
+    """Cut ``units`` down to ``max_units``, spending the budget on distinct interfaces first.
+
+    Cutting the weight-ordered list outright drops whatever the units past the cap were the only
+    ones to hold, and a large assembly loses interfaces with nothing in the record to say so. So
+    walk the same order but keep a unit the moment it carries a significant edge no kept unit
+    has; what is left over fills the rest of the budget, heaviest first. The order of the result
+    is the order of the input, so the cut does not renumber the units it keeps.
+    """
+    covered: set[tuple[int, int]] = set()
+    first: list[Unit] = []
+    rest: list[Unit] = []
+    for u in units:
+        e = {
+            (a, b)
+            for i, a in enumerate(u.nodes)
+            for b in u.nodes[i + 1 :]
+            if (a, b) in sig
+        }
+        (first if e - covered else rest).append(u)
+        covered |= e
+    out = first[:max_units]
+    out += rest[: max_units - len(out)]
+    return sorted(out, key=lambda u: (-u.weight, u.nodes))
 
 
 def select_waters(

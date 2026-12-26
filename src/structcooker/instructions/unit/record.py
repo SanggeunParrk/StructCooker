@@ -1,12 +1,14 @@
 """Unit -> self-contained record (a dict of numpy arrays + JSON-able scalars).
 
-Schema v1, one record per unit. A unit is a contact group of 2..N nodes, or a *monomer unit*: a polymer
+Schema v2, one record per unit. A unit is a contact group of 2..N nodes, or a *monomer unit*: a polymer
 node that no contact group holds (``n_seed_edges`` 0, empty ``edges``, ``contact`` / ``interface`` all
 False; one node, or the base-paired strands of an isolated duplex). Stored with ``to_bytes`` /
 ``from_bytes`` of ``instructions.transforms.codecs``::
 
     meta       pdb_id, assembly_id, model_id, alt_id, unit_id, resolution, release_date,
-               deposition_date, signature, truncated, n_seed_edges, schema
+               deposition_date, signature, truncated, n_seed_edges, schema,
+               asm_units_cut / asm_edges_lost: units the ``assembly.max_units`` cut dropped from
+               this unit's assembly, and significant edges that cut left in no unit at all (v2)
     nodes      per node (a polymer chain, a ligand with its covalent parts, or an ion):
                kind (protein|na|ligand|ion), key ("P:<seq>" | "N:<seq>" | "L:<ccd[-ccd]>" | "I:<ion>"),
                hash (md5-16 of key), chain_id (asym_oper), auth_asym_id, entity_id, ab_class (ANARCI or "")
@@ -37,7 +39,7 @@ if TYPE_CHECKING:
     from structcooker.instructions.unit.adapt import Assembly
     from structcooker.instructions.unit.config import Config
 
-SCHEMA = 1
+SCHEMA = 2
 
 
 def _md5(s: str) -> str:
@@ -196,6 +198,8 @@ def unit_to_record(
         signature=sig,
         truncated=bool(unit.truncated),
         n_seed_edges=len(unit.seeds),
+        asm_units_cut=int(asm.stats.get("units_cut", 0)),
+        asm_edges_lost=int(asm.stats.get("edges_lost", 0)),
         schema=SCHEMA,
         n_nodes=k,
     )
@@ -272,6 +276,8 @@ def manifest_row(rec: dict) -> dict:
                 "signature",
                 "truncated",
                 "n_seed_edges",
+                "asm_units_cut",
+                "asm_edges_lost",
             )
         },
         "type": "+".join(

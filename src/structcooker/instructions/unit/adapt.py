@@ -4,6 +4,7 @@ Node rules
 - polymer chain -> node ``protein`` (polypeptide) or ``na`` (DNA / RNA / hybrid); other polymer types (PNA, `other`: 15 chains in the whole PDB) are skipped
 - branched chain (glycan) / non-polymer residue -> node ``ligand``; a single-atom non-polymer -> ``ion``
 - water (HOH / DOD) is never a node; it is returned separately
+- two nodes the expansion left on the same coordinates are one node: the second is dropped
 - anything in the exclusion set, or a ligand below ``min_heavy_atoms``, is dropped (atoms ignored)
 - a ligand / glycan covalently bonded (struct_conn ``covale``) to a polymer is merged into that
   polymer's node: one party. ``metalc`` / ``hydrog`` / ``disulf`` never merge. A ligand bonded to two
@@ -14,6 +15,7 @@ CCD canonical one-letter code (``one_letter_code_can``); unknown -> ``X`` / ``N`
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -199,6 +201,35 @@ def build_assembly(
         )
     else:  # every non-polymer was excluded and there is no polymer
         node_idx_all = np.full(n_atom, -1, dtype=np.int64)
+    # An assembly can name one chain twice: two of its operators land on the same place, so the
+    # instances share every coordinate down to the last decimal. That is one chain in the
+    # structure, not two, and keeping both puts a node on top of itself -- an "interface" at
+    # distance zero. The second instance goes. Only an exact match counts: two conformers of a
+    # partly occupied chain, or two copies related by a real operator, differ and both stay.
+    n_coincident = 0
+    seen: dict[tuple, int] = {}
+    keep: list[int] = []
+    for i, r in enumerate(roots):
+        a = np.flatnonzero(node_idx_all == i)
+        if not len(a) or not np.isfinite(xyz_all[a]).any():
+            keep.append(i)  # nothing resolved: there is nothing to compare
+            continue
+        h = hashlib.blake2b(np.round(xyz_all[a], 3).tobytes(), digest_size=16).digest()
+        k = (keys[r], len(a), h)
+        if k in seen:
+            node_idx_all[a] = -1
+            n_coincident += 1
+            continue
+        seen[k] = i
+        keep.append(i)
+    if n_coincident:
+        renum = np.full(len(roots), -1, dtype=np.int64)
+        renum[keep] = np.arange(len(keep))
+        node_idx_all = np.where(
+            node_idx_all >= 0, renum[np.maximum(node_idx_all, 0)], -1
+        )
+        roots = [roots[i] for i in keep]
+
     sel = np.flatnonzero(node_idx_all >= 0)
     w_atoms = (
         np.concatenate(water_atoms) if water_atoms else np.empty(0, dtype=np.int64)
@@ -224,5 +255,6 @@ def build_assembly(
             "n_water": len(w_atoms),
             "n_merged": n_merged,
             "n_bridge_skipped": n_bridge_skipped,
+            "n_coincident": n_coincident,
         },
     )

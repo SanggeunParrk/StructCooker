@@ -31,8 +31,8 @@ monomer:                   # polymer nodes in no contact unit become units of th
   min_residues: 4          # resolved residues; shorter chains (and bare 1-3 mers) are not a sample
   attach_small: true       # keep the ligands / ions bound to that chain alone (a stripped chain is not the structure)
 assembly:
-  max_polymer_chains: 60   # larger assemblies (ribosome, capsid) are skipped
-  max_units: 200
+  max_polymer_chains: 120  # larger assemblies (ribosome, capsid) are skipped
+  max_units: 400
 dedup:
   weight_bucket: 5
 water:
