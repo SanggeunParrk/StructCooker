@@ -81,8 +81,18 @@ for r in rows[:n]:
         fail("manifest_mismatch", uid)
     donor = np.isin(at["element"], ["N", "O", "S"])
     is_monomer = "n_seed_edges" in ix and int(r[ix["n_seed_edges"]]) == 0
-    if is_monomer and (len(ed["a"]) or at["contact"].any() or rs["interface"].any()):
-        fail("monomer_with_contacts", uid)
+    # A monomer unit is a polymer chain no contact unit holds, not a chain that touches nothing:
+    # with ``monomer.attach_small`` the ligands and ions bound to that chain alone come with it,
+    # edges and all (18,142 of the 90,129 monomer units of the 2026-12 build). What a monomer
+    # unit may not hold is a second polymer node.
+    poly = {"protein", "na"}
+    if is_monomer and sum(k in poly for k in nodes["kind"]) > 1:
+        fail("monomer_with_two_polymers", uid)
+    if is_monomer and any(
+        nodes["kind"][int(ed["a"][e])] in poly and nodes["kind"][int(ed["b"][e])] in poly
+        for e in range(len(ed["a"]))
+    ):
+        fail("monomer_with_polymer_edge", uid)
     for e in range(len(ed["a"])):
         a, b = int(ed["a"][e]), int(ed["b"][e])
         A, B = np.flatnonzero(at["node"] == a), np.flatnonzero(at["node"] == b)
