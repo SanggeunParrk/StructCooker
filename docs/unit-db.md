@@ -315,6 +315,29 @@ duplex, ions, waters, monomer units (`test_monomer.py`); the unit adapter / reci
 cutoff: coordinates are stored as float32), the contact flags, water distances and the bridging flag from the stored
 coordinates alone.
 
+### Which polymer chains the DB holds (2026-12)
+
+Measured over the whole build, chain by chain: the polymer asyms every assembly of an entry names, against the asyms the
+stored units carry (`node_chain_ids`, asym before the operator). Of **1,086,582** deposited polymer chains, 44,063 (4.1 %)
+appear in no stored unit:
+
+| | chains | |
+|---|---:|---|
+| only in assemblies over `assembly.max_polymer_chains` | 41,628 | the 467 assemblies the chain cap skips |
+| another chain of the same entity is stored | 2,253 | the complex is in the DB, under the asym of the placement the copy index kept |
+| in no unit at all | **182** | 107 protein, 75 NA, in 123 entries |
+
+The middle row is not a loss: `9ya0` S-X are whole chains 91 A from their nearest twin, and each is one operator away from a
+chain the DB does store, so the unit is there with the representative's label. Of the 182 that are really absent, 78 are
+shorter than `monomer.min_residues` and touch nothing, 34 are 4-19 residues, and 70 are 20 residues or more (largest `2v97`
+A, 537 residues) -- those 70 are not explained and were left alone.
+
+Two things the build does not notice by itself, worth knowing before trusting `asm_edges_lost`:
+
+- `edges_lost` counts polymer-polymer **edges** no unit holds, so a chain that touches nothing cannot show up in it.
+- `cover_first` cuts the monomer units together with the contact units, and a monomer unit has no edge, so it always falls
+  to the tail of the budget. That is how 177 chains went in the 19 assemblies that hit `assembly.max_units`.
+
 ### Node merge fix (2026-11-11)
 
 The covalent merge of `adapt.build_assembly` joined a ligand to its polymer by a union-find. A ligand bonded to **two**
