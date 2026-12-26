@@ -7,8 +7,9 @@ False; one node, or the base-paired strands of an isolated duplex). Stored with 
 
     meta       pdb_id, assembly_id, model_id, alt_id, unit_id, resolution, release_date,
                deposition_date, signature, truncated, n_seed_edges, schema,
-               asm_units_cut / asm_edges_lost: units the ``assembly.max_units`` cut dropped from
-               this unit's assembly, and significant edges that cut left in no unit at all (v2)
+               asm_units_cut: units the ``assembly.max_units`` cut dropped from this unit's
+               assembly; asm_edges_lost: significant edges of that assembly that no unit holds,
+               whether the unit cap or the chain cap is what cost them (v2)
     nodes      per node (a polymer chain, a ligand with its covalent parts, or an ion):
                kind (protein|na|ligand|ion), key ("P:<seq>" | "N:<seq>" | "L:<ccd[-ccd]>" | "I:<ion>"),
                hash (md5-16 of key), chain_id (asym_oper), auth_asym_id, entity_id, ab_class (ANARCI or "")

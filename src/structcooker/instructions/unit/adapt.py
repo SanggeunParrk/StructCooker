@@ -15,7 +15,6 @@ CCD canonical one-letter code (``one_letter_code_can``); unknown -> ``X`` / ``N`
 
 from __future__ import annotations
 
-import hashlib
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -33,6 +32,8 @@ NA_TYPES = {
     "polydeoxyribonucleotide/polyribonucleotide hybrid",
 }
 WATER = {"HOH", "DOD"}
+# largest per-atom deviation (A) at which two nodes are the same chain placed twice
+COINCIDENT = 0.1
 
 
 def pick_alt_keys(keys: Iterable[str]) -> list[str]:
@@ -202,25 +203,31 @@ def build_assembly(
     else:  # every non-polymer was excluded and there is no polymer
         node_idx_all = np.full(n_atom, -1, dtype=np.int64)
     # An assembly can name one chain twice: two of its operators land on the same place, so the
-    # instances share every coordinate down to the last decimal. That is one chain in the
-    # structure, not two, and keeping both puts a node on top of itself -- an "interface" at
-    # distance zero. The second instance goes. Only an exact match counts: two conformers of a
-    # partly occupied chain, or two copies related by a real operator, differ and both stay.
+    # instances end up on the same coordinates. That is one chain in the structure, not two, and
+    # keeping both puts a node on top of itself -- an "interface" at distance zero. The second
+    # instance goes. Two nodes count as one only when the same key and atom count sit within
+    # COINCIDENT A of each other everywhere; a second conformer of a partly occupied chain and a
+    # copy under a real operator are both far beyond that, and both stay.
     n_coincident = 0
-    seen: dict[tuple, int] = {}
+    buckets: dict[tuple, list[tuple[int, np.ndarray]]] = {}
     keep: list[int] = []
     for i, r in enumerate(roots):
         a = np.flatnonzero(node_idx_all == i)
-        if not len(a) or not np.isfinite(xyz_all[a]).any():
+        p = xyz_all[a]
+        if not len(a) or not np.isfinite(p).any():
             keep.append(i)  # nothing resolved: there is nothing to compare
             continue
-        h = hashlib.blake2b(np.round(xyz_all[a], 3).tobytes(), digest_size=16).digest()
-        k = (keys[r], len(a), h)
-        if k in seen:
+        dup = False
+        for _, q in buckets.get((keys[r], len(a)), ()):
+            d = np.abs(p - q)
+            if np.nanmax(np.where(np.isfinite(d), d, 0.0)) <= COINCIDENT:
+                dup = True
+                break
+        if dup:
             node_idx_all[a] = -1
             n_coincident += 1
             continue
-        seen[k] = i
+        buckets.setdefault((keys[r], len(a)), []).append((i, p))
         keep.append(i)
     if n_coincident:
         renum = np.full(len(roots), -1, dtype=np.int64)

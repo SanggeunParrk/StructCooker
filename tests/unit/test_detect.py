@@ -5,10 +5,10 @@ from structcooker.instructions.unit.detect import (
     Edge,
     Unit,
     UnitCfg,
+    _cover_first,
     dedup,
     find_units,
     inter_node_pairs,
-    _cover_first,
     select_waters,
 )
 from structcooker.instructions.unit.ligands import is_binding_ligand, load_excluded
@@ -297,7 +297,7 @@ def test_min_atom_pairs_rejects_a_thin_brush():
 
 
 def _unit(nodes, weight):
-    """A unit over ``nodes`` whose single edge carries ``weight`` residue pairs."""
+    """Build a unit over ``nodes`` whose single edge carries ``weight`` residue pairs."""
     rp = np.stack([np.arange(weight)] * 2, axis=1)
     e = Edge(nodes[0], nodes[1], weight, rp, np.arange(weight), np.arange(weight), 3.0)
     return Unit(list(nodes), [e])

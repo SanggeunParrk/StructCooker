@@ -348,6 +348,8 @@ def find_units(
     abc: list[str | None] = ab_class or [None] * len(kinds)
     duplex = duplex or {}
     if sum(k in ("protein", "na") for k in kinds) > ucfg.max_polymer_chains_in_assembly:
+        if stats is not None:
+            stats["units_found"] = 0
         return []
     if sig is None:
         sig = significant_edges(

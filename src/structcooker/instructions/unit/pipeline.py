@@ -101,13 +101,7 @@ def extract_units(
         sig=sig,
         stats=asm.stats,
     )
-    # what the ``assembly.max_units`` cut cost. ``_cover_first`` spends the budget on distinct
-    # interfaces, so a loss here means the assembly holds more of them than the budget allows.
-    held = {
-        (a, b) for u in units for i, a in enumerate(u.nodes) for b in u.nodes[i + 1 :]
-    }
     asm.stats["units_cut"] = asm.stats.pop("units_found", len(units)) - len(units)
-    asm.stats["edges_lost"] = sum(1 for e in sig if e not in held)
     inst = node_instances(asm, cm)
     if frames is None:
         frames = operator_frames([cm])
@@ -127,6 +121,15 @@ def extract_units(
         if cfg.monomer_enabled
         else []
     )
+    # significant edges that no unit of the assembly holds: what the caps cost it. Counted
+    # before the copies go, since a dropped copy's edge lives on in the copy that stays.
+    held = {
+        (a, b)
+        for u in units + mono
+        for i, a in enumerate(u.nodes)
+        for b in u.nodes[i + 1 :]
+    }
+    asm.stats["edges_lost"] = sum(1 for e in sig if e not in held)
     if index is None:
         index = CopyIndex(cfg.unit.weight_bucket)
     units, numbers = index.number(units, inst, frames, asm.keys)
