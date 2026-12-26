@@ -54,7 +54,7 @@ edge; every other node that has a significant edge touching R joins (one hop onl
 percolate): >= 3 of its residues touch R for a polymer, one contact for an ion or ligand. Caps: 6 polymers,
 4 ligands, 8 ions per unit; a unit that hit a cap is flagged `truncated`. Units with the same node set are merged
 (`n_seed_edges`), a unit that a symmetry operator of the entry maps onto one already kept is dropped (*Symmetry
-copies* below), assemblies with more than 120 polymer chains are skipped.
+copies* below), assemblies with more than 300 polymer chains are skipped.
 
 **What an assembly's caps cost it** (`assembly` in the config). At most `max_units` (400) units are kept per
 assembly, counted once the symmetry copies have gone (*Symmetry copies* below), so the copies of one complex do
@@ -65,7 +65,7 @@ budget by weight. Cutting the weight-ordered list outright instead dropped whate
 alone held -- 4% of the polymer-polymer edges of the assemblies that hit the cap, with nothing in the record
 to say so. Every record now carries `asm_units_cut` (units the cut dropped from its assembly) and
 `asm_edges_lost` (interfaces -- polymer-polymer significant edges -- of that assembly that no unit holds, whether the unit cap or the
-120-chain cap is what cost them), so a unit from a thinned assembly says so. `max_polymer_chains` was 60 and
+300-chain cap is what cost them), so a unit from a thinned assembly says so. `max_polymer_chains` was 60 and
 `max_units` 200 until 2026-12: at 60, 2,993 assemblies were skipped and 1,508 entries had no unit at all.
 
 **One chain placed twice.** Two of an assembly's operators can land on the same place, and the instances then
@@ -196,7 +196,7 @@ Five stages in `db_configs/unit/`, in this order (inputs and outputs in [stages]
 
 `unit_pdb` is the 1:N rebuild (like `chain/cif_chain`): the engine writes one record per sub-entry the reader adapter
 returns. The adapter has to see the whole entry (first model of each assembly, units repeated across assemblies dropped,
-assemblies with more than 120 polymer chains skipped), so it finds the units and returns one sub-entry per unit, keyed
+assemblies with more than 300 polymer chains skipped), so it finds the units and returns one sub-entry per unit, keyed
 `<assembly>_<model>_<index>`; the recipe builds the record, the engine keys it `<pdb id>_<assembly>_<model>_<index>`. The
 adapter reads the ANARCI cache through `$UNIT_ANTIBODY_CACHE`, which the stage config declares in
 `runtime_environment` (so the cache is a fingerprinted, pinned input of the stage); a sequence missing from the cache is
